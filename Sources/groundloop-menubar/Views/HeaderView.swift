@@ -3,10 +3,17 @@ import SwiftUI
 struct HeaderView: View {
     @EnvironmentObject var viewModel: MenuBarViewModel
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        HStack {
+        HStack(spacing: 3) {
             if !viewModel.isDetached {
-                Text("GroundLoop").font(.headline)
+                Image(systemName: "infinity")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(PanelStyle.accent(scheme))
+                    .padding(.trailing, 3)
+                Text("GroundLoop")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
             }
             Spacer()
 
@@ -17,6 +24,7 @@ struct HeaderView: View {
             }
             .disabled(viewModel.isRefreshing)
             .help("Refresh usage data")
+            .accessibilityLabel("Refresh usage")
 
             Button {
                 Task { await viewModel.discoverAndMerge() }
@@ -24,7 +32,8 @@ struct HeaderView: View {
                 Image(systemName: "magnifyingglass")
             }
             .disabled(viewModel.isDiscovering)
-            .help("Re-discover accounts (e.g. to recover one you removed)")
+            .help("Discover accounts")
+            .accessibilityLabel("Discover accounts")
 
             Button {
                 if viewModel.isDetached {
@@ -36,19 +45,26 @@ struct HeaderView: View {
                 Image(systemName: viewModel.isDetached ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
             }
             .help(viewModel.isDetached ? "Return to menu bar" : "Detach into window")
+            .accessibilityLabel(viewModel.isDetached ? "Return to menu bar" : "Detach into window")
 
             Button {
                 viewModel.showAddForm.toggle()
             } label: {
                 Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(PanelStyle.canvas(scheme))
+                    .frame(width: 26, height: 26)
+                    .background(PanelStyle.accent(scheme), in: Circle())
             }
             .popover(isPresented: $viewModel.showAddForm) {
                 AddAccountFormView()
                     .environmentObject(viewModel)
             }
             .help("Add account manually")
+            .accessibilityLabel("Add account manually")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, viewModel.isDetached ? 6 : 12)
+        .buttonStyle(PanelButtonStyle())
+        .padding(.horizontal, 16)
+        .padding(.vertical, viewModel.isDetached ? 6 : 10)
     }
 }

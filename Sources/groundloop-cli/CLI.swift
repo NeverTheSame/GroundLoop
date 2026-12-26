@@ -7,7 +7,7 @@ struct GroundLoopCLI: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "groundloop",
         abstract: "Manage and track LLM API usage.",
-        subcommands: [Discover.self, Account.self],
+        subcommands: [Discover.self, Account.self, OmniRoute.self],
         defaultSubcommand: nil
     )
 }

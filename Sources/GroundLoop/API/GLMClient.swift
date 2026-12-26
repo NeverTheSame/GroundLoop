@@ -3,7 +3,7 @@ import Foundation
 /// Z.AI GLM Coding Plan usage API client.
 ///
 /// Endpoints (derived from the official zai-coding-plugins source):
-///   - quota/limit  → 5-hour token usage %, monthly MCP usage
+///   - quota/limit  → 5-hour and weekly token usage %, monthly MCP usage
 ///   - model-usage  → per-model call breakdown (with time range)
 ///   - tool-usage   → MCP tool call breakdown (with time range)
 public struct GLMClient: UsageClient {
@@ -67,7 +67,7 @@ public struct GLMClient: UsageClient {
 
     // MARK: - Parsing
 
-    private func parseQuota(_ json: [String: Any]) -> [UsageMetric] {
+    func parseQuota(_ json: [String: Any]) -> [UsageMetric] {
         guard let payload = json["data"] as? [String: Any],
               let limits = payload["limits"] as? [[String: Any]] else {
             return []
@@ -85,7 +85,7 @@ public struct GLMClient: UsageClient {
 
             switch type {
             case "TOKENS_LIMIT":
-                let durationHours = limit["number"] as? Int ?? 5
+                let window = Self.tokenWindow(limit)
                 let usedTokens = limit["currentValue"] as? Int
                 let tokenCap = limit["usage"] as? Int
                 let format: UsageFormat
@@ -95,13 +95,13 @@ public struct GLMClient: UsageClient {
                     format = .percent
                 }
                 metrics.append(UsageMetric(
-                    label: "Session",
+                    label: window.label,
                     usedPercent: percentage,
                     format: format,
                     period: UsagePeriod(
-                        label: "\(durationHours) hours",
+                        label: window.period,
                         resetsAt: resetsAt,
-                        durationMs: durationHours * 60 * 60 * 1000
+                        durationMs: window.durationMs
                     )
                 ))
 
@@ -155,6 +155,36 @@ public struct GLMClient: UsageClient {
         let session = metrics.filter { $0.label == "Session" }
         let rest = metrics.filter { $0.label != "Session" }
         return session + rest
+    }
+
+    // Z.AI can return both quotas as TOKENS_LIMIT. Only legacy responses
+    // without a unit default to hours. Unknown units can't support projections.
+    private static func tokenWindow(_ limit: [String: Any]) -> (label: String, period: String, durationMs: Int?) {
+        let unknown: (String, String, Int?) = ("Tokens", "Unknown", nil)
+        let legacy = limit["unit"] == nil
+        let unit = limit["unit"] as? Int ?? (legacy ? 3 : -1)
+        let count = limit["number"] as? Int ?? (legacy ? 5 : 0)
+        guard count > 0 else { return unknown }
+
+        let minutes: Int
+        switch unit {
+        case 1: minutes = 1_440
+        case 3: minutes = 60
+        case 5: minutes = 1
+        case 6: minutes = 10_080
+        default: return unknown
+        }
+
+        let (ms, overflow) = count.multipliedReportingOverflow(by: minutes * 60_000)
+        guard !overflow else { return unknown }
+        switch ms {
+        case 18_000_000: return ("Session", "5 hours", ms)
+        case 604_800_000: return ("Weekly", "7 days", ms)
+        case 86_400_000: return ("Daily", "1 day", ms)
+        default:
+            let duration = ms.isMultiple(of: 3_600_000) ? "\(ms / 3_600_000)h" : "\(ms / 60_000)m"
+            return ("Tokens (\(duration))", duration, ms)
+        }
     }
 
     private func parsePlan(_ json: [String: Any]) -> PlanInfo? {

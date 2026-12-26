@@ -6,7 +6,8 @@ struct MenuBarContentView: View {
     @EnvironmentObject var viewModel: MenuBarViewModel
     @ObservedObject private var hiddenStore = HiddenMetricsStore.shared
     @AppStorage("defaultAccountID") private var defaultAccountIDString: String?
-    @AppStorage("menuBarHeight") private var menuBarHeight: Double = 400
+    @AppStorage("menuBarHeight") private var menuBarHeight: Double = PanelStyle.height
+    @Environment(\.colorScheme) private var scheme
     @State private var dragStartHeight: Double?
 
     private var defaultAccountID: UUID? {
@@ -31,7 +32,6 @@ struct MenuBarContentView: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 HeaderView()
-                Divider()
 
                 if viewModel.accounts.isEmpty {
                     EmptyStateView()
@@ -77,13 +77,13 @@ struct MenuBarContentView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
-                    .padding(.top, 8)
+                    .contentMargins(.vertical, 0, for: .scrollContent)
                 }
 
                 if !isDetachedWindow {
                     Capsule()
-                        .fill(Color.secondary.opacity(0.4))
-                        .frame(width: 36, height: 4)
+                        .fill(Color.secondary.opacity(0.28))
+                        .frame(width: 30, height: 3)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
                         .contentShape(Rectangle())
@@ -102,24 +102,16 @@ struct MenuBarContentView: View {
                         )
                 }
 
-                Divider()
                 FooterView()
             }
-            .frame(width: 340)
+            .frame(width: isDetachedWindow ? nil : PanelStyle.width)
             .frame(height: isDetachedWindow ? nil : menuBarHeight)
             .sheet(item: $viewModel.historyAccount) { account in
                 HistoryChartView(account: account) {
                     viewModel.historyAccount = nil
                 }
             }
-            .background {
-                if isDetachedWindow {
-                    // Fallback: classic translucent material using NSVisualEffectView
-                    MacVisualEffectView(material: .underWindowBackground, blendingMode: .behindWindow, state: .active)
-                        .padding(6)
-                }
-            }
+            .background(PanelStyle.canvas(scheme).ignoresSafeArea())
         }
     }
 }
-

@@ -55,7 +55,7 @@ flowchart LR
     D -->|Menu bar snapshots| G[Local history]
 ```
 
-GroundLoop checks usage independently of your coding requests. It doesn't route prompts or pool subscriptions. The menu bar app stores history separately from credentials in `~/Library/Application Support/GroundLoop/history.json`. Treat this file as private.
+GroundLoop checks usage independently of your coding requests. The menu bar app doesn't route prompts or pool subscriptions. The optional [OmniRoute CLI](docs/launch-and-routing.md#personal-omniroute-mode) can choose among your own API budgets and send one prompt only when explicitly requested. The menu bar app stores history separately from credentials in `~/Library/Application Support/GroundLoop/history.json`. Treat this file as private.
 
 | Service | Where discovery looks | Usage checks |
 | --- | --- | --- |
@@ -69,6 +69,12 @@ GroundLoop checks usage independently of your coding requests. It doesn't route 
 | Windsurf | Local editor database | Discovery only |
 
 Metrics vary by provider and plan. If discovery finds nothing, sign in to the original tool and retry. For Antigravity, keep the tool running. If a saved login expires, sign in again and rediscover it.
+
+## Friends preview
+
+Open the two-person button in the footer to explore the weekly dashboard with three sample users. The sharing controls only preview what others would see. No peer data is sent.
+
+[View the dashboard in dark mode](docs/images/friends-dark.png) · [Light mode](docs/images/friends-light.png)
 
 ## For developers
 

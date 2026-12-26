@@ -21,91 +21,78 @@ struct AccountRowView: View {
 
     private var isDefault: Bool { defaultAccountID == account.id }
 
+    /// Names the account in VoiceOver labels, so the icon buttons repeated on
+    /// every row can be told apart.
+    private var spokenAccountName: String { "\(account.service.displayName) \(account.label)" }
+
+    @Environment(\.colorScheme) private var scheme
+
+    @ViewBuilder private var actions: some View {
+        Button(isDefault ? "Remove as Default" : "Make Menu Bar Default",
+               systemImage: isDefault ? "star.slash" : "star") {
+            defaultAccountIDString = isDefault ? nil : account.id.uuidString
+        }
+        if let url = usageData?.settingURL {
+            Button("Provider Settings", systemImage: "arrow.up.right.square") { openURL(url) }
+        }
+        Button("Edit Label", systemImage: "pencil") {
+            tempLabel = account.label
+            isEditingLabel = true
+        }
+        Button("Hide Account", systemImage: "eye.slash") { hiddenStore.hideAccount(account.id) }
+        Divider()
+        Button("Remove Account", systemImage: "trash", role: .destructive) {
+            Task { await viewModel.deleteAccount(account) }
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                ZStack(alignment: .topLeading) {
-                    ServiceIconView(service: account.service)
-
-                    if isDefault {
-                        Image(systemName: "star.fill")
-                            .font(.caption2)
-                            .foregroundColor(.yellow)
-                            .offset(x: 12, y: -4)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 9) {
+                ServiceIconView(service: account.service)
+                    .frame(width: 32, height: 32)
+                    .background(serviceColor(for: account.service).opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
                         Text(account.service.displayName)
-                            .font(.subheadline).bold()
+                            .font(.system(size: 14, weight: .semibold))
                         if isDefault {
-                            Text("Default")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.orange)
+                                .accessibilityLabel("Default account")
                         }
                     }
-                    Text(account.label)
-                        .font(.caption).foregroundColor(.secondary)
+                    Text([account.label, usageData?.plan?.name].compactMap { $0 }
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .help(account.label)
                 }
-
-                Spacer()
-
-                if let plan = usageData?.plan?.name {
-                    Text(plan)
-                        .font(.caption2)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.quaternary)
-                        .cornerRadius(4)
-                }
-
-                if let settingURL = usageData?.settingURL {
-                    Button {
-                        openURL(settingURL)
-                    } label: {
-                        Image(systemName: "arrow.up.right.square")
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Open settings")
-                }
-
+                .lineLimit(1)
+                Spacer(minLength: 0)
                 Button {
                     viewModel.historyAccount = account
                 } label: {
                     Image(systemName: "chart.xyaxis.line")
-                        .foregroundColor(.secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelButtonStyle())
                 .help("Show 6-month history")
+                .accessibilityLabel("Show 6-month history for \(spokenAccountName)")
 
-                Button {
-                    defaultAccountIDString = isDefault ? nil : account.id.uuidString
-                } label: {
-                    Image(systemName: isDefault ? "star.fill" : "star")
-                        .foregroundColor(isDefault ? .yellow : .secondary)
+                Menu { actions } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 25, height: 28)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help(isDefault ? "Remove as default" : "Make default for menubar")
-
-                Button {
-                    hiddenStore.hideAccount(account.id)
-                } label: {
-                    Image(systemName: "eye.slash")
-                        .foregroundColor(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Hide this account")
-
-                Button {
-                    Task { await viewModel.deleteAccount(account) }
-                } label: {
-                    Image(systemName: "minus.circle")
-                        .foregroundColor(.red.opacity(0.7))
-                }
-                .buttonStyle(.plain)
-                .help("Remove account")
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Account options")
+                .accessibilityLabel("Options for \(spokenAccountName)")
             }
 
             if let errorState {
@@ -156,19 +143,15 @@ struct AccountRowView: View {
                 }
             }
         }
-        .padding(10)
-        .background(.background.opacity(0.5))
-        .cornerRadius(8)
-        .contextMenu {
-            Button("Edit Label") {
-                tempLabel = account.label
-                isEditingLabel = true
-            }
-            
-            Button("Remove Account", role: .destructive) {
-                Task { await viewModel.deleteAccount(account) }
-            }
+        .padding(14)
+        .background(scheme == .dark ? Color.white.opacity(0.055) : Color.white,
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.primary.opacity(0.065), lineWidth: 1)
+                .allowsHitTesting(false)
         }
+        .contextMenu { actions }
         .alert("Edit Label", isPresented: $isEditingLabel) {
             TextField("Label", text: $tempLabel)
             Button("Cancel", role: .cancel) { }

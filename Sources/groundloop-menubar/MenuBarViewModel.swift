@@ -248,7 +248,7 @@ final class MenuBarViewModel: ObservableObject {
         guard !isDetached else { return }
 
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: PanelStyle.width, height: 500),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -258,7 +258,7 @@ final class MenuBarViewModel: ObservableObject {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.isFloatingPanel = true
-        panel.contentMinSize = NSSize(width: 340, height: 300)
+        panel.contentMinSize = NSSize(width: PanelStyle.width, height: 300)
         panel.setFrameAutosaveName("GroundLoopDetached")
         panel.contentView = NSHostingView(
             rootView: MenuBarContentView(isDetachedWindow: true)

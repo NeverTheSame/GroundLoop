@@ -4,36 +4,46 @@ struct FooterView: View {
     @EnvironmentObject var viewModel: MenuBarViewModel
 
     var body: some View {
-        HStack {
+        HStack(spacing: 4) {
             if viewModel.isRefreshing || viewModel.isDiscovering {
                 ProgressView().controlSize(.small)
                 Text(viewModel.isDiscovering ? "Discovering..." : "Refreshing...")
                     .font(.caption2).foregroundColor(.secondary)
             } else if let date = viewModel.lastRefreshed {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Synced \(date, style: .relative) ago")
-                        .font(.caption2).foregroundColor(.secondary)
-                    Text(date, format: .dateTime.hour().minute())
-                        .font(.caption2).foregroundColor(.secondary.opacity(0.7))
-                }
+                Image(systemName: "clock")
+                Text("Updated \(date, style: .relative) ago")
+                    .lineLimit(1)
+                    .help(date.formatted())
             }
 
             Spacer()
+
+            Button {
+                PeersWindow.show(menu: viewModel)
+            } label: {
+                Image(systemName: "person.2")
+            }
+            .help("Friends (prototype)")
+            .accessibilityLabel("Friends (prototype)")
 
             Button {
                 openPreferences()
             } label: {
                 Image(systemName: "gearshape")
             }
-            .buttonStyle(.plain)
             .help("Preferences")
+            .accessibilityLabel("Preferences")
 
             Button("Quit") {
                 NSApplication.shared.terminate(nil)
             }
-            .font(.caption)
+            .padding(.leading, 6)
         }
-        .padding(12)
+        .font(.system(size: 11))
+        .foregroundStyle(.secondary)
+        .buttonStyle(PanelButtonStyle())
+        .padding(.horizontal, 17)
+        .padding(.vertical, 7)
     }
 
     private func openPreferences() {

@@ -12,7 +12,7 @@ struct EmptyStateView: View {
             Text("No accounts found")
                 .font(.subheadline).bold()
 
-            Text("Click the refresh button to discover accounts, or add one manually with +.")
+            Text("Find accounts on this Mac or use + to add one manually.")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -23,6 +23,6 @@ struct EmptyStateView: View {
             .disabled(viewModel.isDiscovering)
         }
         .padding(24)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

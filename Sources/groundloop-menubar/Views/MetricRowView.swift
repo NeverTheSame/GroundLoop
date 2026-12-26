@@ -7,46 +7,51 @@ struct MetricRowView: View {
 
     @State private var isHovering = false
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Text(metric.label).font(.caption)
-                Spacer()
-                Text(formattedValue).font(.caption).foregroundColor(.secondary)
-                if let onHide {
-                    Button(action: onHide) {
-                        Image(systemName: "eye.slash")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(metric.label)
+                        .font(.system(size: 12, weight: .medium))
+                    if let resetsAt = metric.period?.resetsAt {
+                        Text(resetCountdown(from: context.date, to: resetsAt))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .layoutPriority(-1)
                     }
-                    .buttonStyle(.plain)
-                    .help("Hide this metric")
-                    .opacity(isHovering ? 1 : 0)
+                    Spacer(minLength: 0)
+                    if let onHide {
+                        Button(action: onHide) {
+                            Image(systemName: "eye.slash")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Hide this metric")
+                        .accessibilityLabel("Hide \(metric.label)")
+                        .opacity(isHovering ? 1 : 0)
+                    }
+                    Text(formattedValue)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .layoutPriority(1)
+                }
+                .lineLimit(1)
+                .help("\(metric.label) · \(formattedValue)")
+                bar(pace: metric.paceFraction(now: context.date))
+                if let hitAt = metric.projectedLimitDate(now: context.date) {
+                    Label(
+                        "At current rate, limit hit at \(Self.formatHitTime(hitAt, now: context.date))",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
                 }
             }
             .contentShape(Rectangle())
             .onHover { isHovering = $0 }
-
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                VStack(alignment: .leading, spacing: 3) {
-                    bar(pace: metric.paceFraction(now: context.date))
-
-                    if let hitAt = metric.projectedLimitDate(now: context.date) {
-                        Label(
-                            "At current rate, limit hit at \(Self.formatHitTime(hitAt, now: context.date))",
-                            systemImage: "exclamationmark.triangle.fill"
-                        )
-                        .font(.caption2)
-                        .foregroundColor(.orange)
-                    }
-
-                    if let resetsAt = metric.period?.resetsAt {
-                        Text(resetCountdown(from: context.date, to: resetsAt))
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                }
-            }
         }
     }
 
@@ -54,27 +59,42 @@ struct MetricRowView: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(.quaternary)
-                    .frame(height: 6)
+                    .fill(.primary.opacity(0.09))
+                    .frame(height: 5)
 
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(barColor)
+                    .fill(barColor.gradient)
                     .frame(
                         width: geo.size.width * min(metric.usedPercent / 100, 1.0),
-                        height: 6
+                        height: 5
                     )
 
                 if let pace {
                     Capsule()
                         .fill(Color.secondary)
-                        .frame(width: 2, height: 10)
+                        .frame(width: 2, height: 9)
                         .offset(x: min(geo.size.width * pace, geo.size.width - 2))
                         .help("Even pace: where usage would be if spread evenly over the window")
                 }
             }
-            .frame(height: 10)
+            .frame(height: 9)
         }
-        .frame(height: 10)
+        .frame(height: 9)
+        // The bar is drawn from shapes, so VoiceOver sees nothing unless the
+        // whole bar is exposed as one element with a spoken value.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(metric.label) usage")
+        .accessibilityValue(barAccessibilityValue(pace: pace))
+    }
+
+    private func barAccessibilityValue(pace: Double?) -> String {
+        let used = Int(metric.usedPercent.rounded())
+        let remaining = max(0, 100 - used)
+        var value = "\(used)% used, \(remaining)% remaining"
+        if let pace {
+            value += ", even pace \(Int((pace * 100).rounded()))%"
+        }
+        return value
     }
 
     static func formatHitTime(_ date: Date, now: Date) -> String {
@@ -120,6 +140,6 @@ struct MetricRowView: View {
     private var barColor: Color {
         if metric.usedPercent >= 90 { return .red }
         if metric.usedPercent >= 75 { return .orange }
-        return .green
+        return PanelStyle.accent(scheme)
     }
 }
