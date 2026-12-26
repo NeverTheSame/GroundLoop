@@ -24,3 +24,5 @@ Planned work, newest intentions first. Rough effort in brackets. Items are pulle
 
 - Whether a `WindsurfClient` is feasible without an official usage API.
 - Whether account metadata should move out of the single Keychain blob to avoid cross-process overwrites between the CLI and the app.
+
+See the [peer dashboard research and implementation plan](docs/peer-plan.md) for proposed features and provider restrictions.
