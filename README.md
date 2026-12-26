@@ -1,134 +1,80 @@
-# Ground Loop
+# GroundLoop
 
-Ground Loop is an all-in-one solution for managing and monitoring your LLM service accounts on macOS. It consists of a **Swift library**, a **CLI tool**, and a **macOS Menu Bar application**.
+**Will your AI coding quota last until the next reset?** GroundLoop puts Claude, Codex and other coding accounts in one macOS menu. Check which limit is closest, compare work and personal accounts, and see when you might run out.
 
-GroundLoop started from [LLMUsage](https://github.com/phimage/LLMUsage) by Eric Marchand (MIT) and has been developed separately since.
+## Read the menu at a glance
 
-## Quick Start
+```text
+Claude · Work                             Example
+Session    ██████████████░░░░░░   70% used   resets 14:00
+           At current rate, limit hit at 12:34
+Weekly     ████████░░░░░░░░░░░░   40% used   resets Fri
+
+Codex · Personal
+Session    ████░░░░░░░░░░░░░░░░   20% used   resets 15:00
+```
+
+Here the Claude session could run out before 14:00 even though the weekly allowance has plenty left. The warning is an estimate based on pace. It changes as you work. Each bar describes its own limit, so adding percentages across rows won't give you a token count.
+
+Detach the panel to keep it visible while you code. Use the history chart to see how usage changed over time. The app refreshes periodically, and you can refresh manually.
+
+## Get started on a Mac
+
+You'll need **macOS 14 or later**, **Swift 6 or later** and an existing login in a supported tool. Check your toolchain with `swift --version`.
 
 ```bash
-# Clone the repository
 git clone https://github.com/NeverTheSame/GroundLoop.git
 cd GroundLoop
-
-# Discover and import existing tokens from your apps
-swift run groundloop discover
-
-# View current usage and limits
-swift run groundloop account
-```
-
-## Features
-
-- **Multi-token accounts** -- Store multiple tokens per service (personal, work, etc.)
-- **Auto-discovery** -- Finds existing tokens from Claude, Copilot, Cursor, Windsurf, Codex, Antigravity, GLM
-- **Secure storage** -- macOS Keychain via Security framework
-- **Usage fetching** -- API clients for each service with live metrics
-- **Swift 6 / async-await** -- Full concurrency support
-
-## Menu Bar App (macOS)
-
-GroundLoop monitors your AI coding quotas directly from your macOS menu bar. The app provides real-time visibility into your session and usage across multiple services.
-
-**Features:**
-- Quick overview of all accounts and current usage.
-- Auto-refresh and manual refresh support.
-- One-click token discovery.
-- Detachable window for persistent monitoring.
-- **Launch at login** - Start GroundLoop automatically when you log in.
-
-### Installation & Launch-at-Login
-
-**Important**: The launch-at-login feature only works when GroundLoop is installed as a proper macOS app bundle (.app), not when running via `swift run`.
-
-**Quick Setup (Recommended):**
-```bash
-# One command to build, install, and launch GroundLoop
-./Scripts/setup-launch-at-login.sh
-```
-
-### No more repeating keychain prompts
-
-GroundLoop reads your Claude/Copilot tokens from the macOS Keychain. macOS pins
-the requesting app's **code signature** when you click **"Always Allow"** — but an
-ad-hoc signature (the default) changes on every build, so the prompt keeps coming
-back after each reinstall.
-
-The fix is a one-time, self-signed signing identity. After this, a single
-"Always Allow" sticks **permanently** across rebuilds:
-
-```bash
-# 1. Create the stable signing identity (asks for your Mac password once)
-./Scripts/create-signing-cert.sh
-
-# 2. Build + install + launch (now signed with that stable identity)
 ./Scripts/install-menubar.sh
 ```
 
-When the keychain dialog appears after launch, click **"Always Allow"** once — and
-you're done for good. `install-menubar.sh` auto-creates the identity if you skip
-step 1, and you can override it with `CODESIGN_IDENTITY="Developer ID Application: …"`.
+The script builds and signs the app, replaces any installation in `/Applications` and launches it. It may create a local signing certificate and request your Mac password. Quit any running copy first.
 
-**Manual Setup:**
-```bash
-# Build the .app bundle
-./Scripts/bundle-menubar.sh
+1. Open GroundLoop in the menu bar. Choose **Discover Now** to import available credentials, or use **+** to add one account.
+2. Review any Keychain prompts. Only grant access to credentials you intend to use.
+3. Refresh and check for a usage bar. For automatic startup, right-click the menu bar icon and choose **Launch at Login**. This requires the installed app bundle.
 
-# Install to /Applications
-./Scripts/install-menubar.sh
-```
-
-**Enable Launch-at-Login:**
-Once installed, you can enable launch-at-login via:
-- Right-click the menubar icon → "Launch at Login"
-- Preferences → General → "Launch at login"
-
-**Development Mode:**
-To run from source without installing, use the dev-run script — it signs
-the binary with the same stable identity as the installed app, so it
-inherits your existing "Always Allow" grant and won't re-prompt on every
-rebuild:
-```bash
-./Scripts/dev-run.sh              # debug build, sign, launch
-./Scripts/dev-run.sh --release    # release build, sign, launch
-```
-Plain `swift run groundloop-menubar` / `swift build` still produce an
-ad-hoc signature that changes every build, so they will keep re-prompting
-for the Keychain — use `dev-run.sh` instead for iterative development.
-
-Note: Launch-at-login (SMAppService) still requires a proper installed
-`.app` bundle — it doesn't apply to `dev-run.sh` or `swift run`. Also,
-since `dev-run.sh` runs a loose binary (not a `.app`), you'll see a Dock
-icon during dev; this is cosmetic and matches existing `swift run`
-behavior.
-
-## CLI Tool
-
-Manage your accounts and fetch usage directly from the terminal.
+Prefer the terminal? From the repository root, try one provider first.
 
 ```bash
-# Discover and import tokens
-swift run groundloop discover
-
-# Show accounts and fetch usage
+swift run groundloop discover codex
 swift run groundloop account
 ```
 
-Example output:
+Omit `codex` to scan all supported sources. Discovery **saves** accounts. The second command fetches current usage for stored accounts.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Local logins] -->|Discover| B[macOS Keychain]
+    C[Manual entry] --> B
+    B --> D[GroundLoop on your Mac]
+    D <-->|Authenticated usage checks| E[Provider or local service]
+    D --> F[Menu bar and CLI]
+    D -->|Menu bar snapshots| G[Local history]
 ```
-Discovering tokens...
-Found and imported 3 account(s)
 
-Listing 3 account(s)...
-  Claude
-   Session: [================----] 60%
-```
+GroundLoop checks usage independently of your coding requests. It doesn't route prompts or pool subscriptions. The menu bar app stores history separately from credentials in `~/Library/Application Support/GroundLoop/history.json`. Treat this file as private.
 
-## Swift Library
+| Service | Where discovery looks | Usage checks |
+| --- | --- | --- |
+| Claude | Keychain and Claude credentials file | Yes |
+| OpenAI Codex | `auth.json` in `CODEX_HOME`, `~/.config/codex` or `~/.codex` | Yes |
+| GitHub Copilot | GitHub CLI Keychain entry | Yes |
+| Cursor | Local editor database | Yes |
+| Antigravity | Running language server | Yes |
+| GLM | Claude settings for GLM | Yes |
+| OpenRouter | Add an API key manually | Yes |
+| Windsurf | Local editor database | Discovery only |
 
-Ground Loop can be integrated into your own Swift projects as a package.
+Metrics vary by provider and plan. If discovery finds nothing, sign in to the original tool and retry. For Antigravity, keep the tool running. If a saved login expires, sign in again and rediscover it.
 
-### Usage
+## For developers
+
+Run `./Scripts/dev-run.sh` for a signed development build, or add `--release`. A stable signing identity can reduce repeated Keychain prompts across builds. See the [certificate script](Scripts/create-signing-cert.sh) or set `CODESIGN_IDENTITY` to your existing identity. Run `swift test` for the test suite.
+
+The [Swift package](Package.swift) also exposes the GroundLoop library. In an async throwing context, this example imports available accounts and reads their metrics.
 
 ```swift
 import GroundLoop
@@ -150,23 +96,8 @@ for result in results {
 }
 ```
 
-## Supported Services
+See the [roadmap](ROADMAP.md) and [limit projection design](docs/superpowers/specs/2026-11-19-limit-projection-design.md).
 
-| Service | Discovery | API |
-|---------|-----------|-----|
-| Claude | `~/.claude/.credentials.json`, Keychain | Yes |
-| Copilot | `gh:github.com` Keychain | Yes |
-| Cursor | SQLite `state.vscdb` | Yes |
-| Windsurf | SQLite `state.vscdb` | Yes |
-| Codex | `~/.config/codex/auth.json` | Yes |
-| Antigravity | Process discovery (language server) | Yes |
-| GLM | `~/.claude/settings.json` (Z.AI) | Yes |
+## Credits
 
-## Requirements
-
-- macOS 14+
-- Swift 6.0+
-
-## License
-
-MIT
+GroundLoop grew out of [LLMUsage](https://github.com/phimage/LLMUsage) by Eric Marchand and is developed separately. [MIT license](LICENSE).
