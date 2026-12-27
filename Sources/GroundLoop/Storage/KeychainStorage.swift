@@ -134,6 +134,46 @@ public final class KeychainStorage: AccountStorage, @unchecked Sendable {
         
         return String(data: data, encoding: .utf8)
     }
+
+    /// Generic-password items whose service starts with `prefix`, newest
+    /// modification first. Several items can share one service name with
+    /// different accounts, so each comes back as a (service, account) pair.
+    /// Asks only for attributes, never item data, so it never prompts.
+    public static func genericPasswordItems(withPrefix prefix: String) -> [KeychainItemRef] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]] else {
+            return []
+        }
+
+        return items
+            .compactMap { item -> (KeychainItemRef, Date)? in
+                guard let service = item[kSecAttrService as String] as? String,
+                      service.hasPrefix(prefix) else { return nil }
+                let account = item[kSecAttrAccount as String] as? String
+                let modified = item[kSecAttrModificationDate as String] as? Date ?? .distantPast
+                return (KeychainItemRef(service: service, account: account), modified)
+            }
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
+    }
+}
+
+/// One keychain item, addressed by service and (optionally) account.
+public struct KeychainItemRef: Sendable, Hashable {
+    public let service: String
+    public let account: String?
+
+    public init(service: String, account: String? = nil) {
+        self.service = service
+        self.account = account
+    }
 }
 
 public enum KeychainError: Error {

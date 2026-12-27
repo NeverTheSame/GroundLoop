@@ -104,7 +104,7 @@ final class MenuBarViewModel: ObservableObject {
                         )
                     } else if isTokenNeedsReimportError(error) {
                         errorByAccountID[id] = AccountErrorState(
-                            message: "Token expired — click the magnifying glass to re-import",
+                            message: "Token expired — click the magnifying glass to re-import. If that fails, sign in to Claude Code again first.",
                             canLaunchAntigravity: false
                         )
                     } else {

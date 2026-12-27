@@ -6,16 +6,32 @@ public struct ClaudeDiscovery: TokenDiscoverer {
     
     private let credentialPath: String
     private let keychainService = "Claude Code-credentials"
-    private let readKeychain: @Sendable (String) -> String?
+    /// Claude Code keychain items to try, newest first. Claude Code can keep
+    /// several: an empty leftover and a live one under the same service name
+    /// (different accounts), plus older ones with suffixed names such as
+    /// "Claude Code-credentials-6a97b7eb".
+    private let keychainItems: @Sendable (String) -> [KeychainItemRef]
+    private let readKeychain: @Sendable (KeychainItemRef) -> String?
+    /// Each read of another app's keychain item can show a password prompt,
+    /// so read at most this many per discovery.
+    static let maxKeychainReads = 2
     
     public init() {
-        self.init(credentialPath: "~/.claude/.credentials.json") {
-            KeychainStorage.readGenericPassword(service: $0)
+        self.init(
+            credentialPath: "~/.claude/.credentials.json",
+            keychainItems: { KeychainStorage.genericPasswordItems(withPrefix: $0) }
+        ) {
+            KeychainStorage.readGenericPassword(service: $0.service, account: $0.account)
         }
     }
 
-    internal init(credentialPath: String, readKeychain: @escaping @Sendable (String) -> String?) {
+    internal init(
+        credentialPath: String,
+        keychainItems: @escaping @Sendable (String) -> [KeychainItemRef] = { [KeychainItemRef(service: $0)] },
+        readKeychain: @escaping @Sendable (KeychainItemRef) -> String?
+    ) {
         self.credentialPath = credentialPath
+        self.keychainItems = keychainItems
         self.readKeychain = readKeychain
     }
     
@@ -28,7 +44,13 @@ public struct ClaudeDiscovery: TokenDiscoverer {
         
         // Fallback to keychain. On macOS Claude Code keeps its live session
         // there, so a leftover credentials file can hold a long-expired token.
-        return discoverFromKeychain() ?? fileResult
+        guard let keychainResult = discoverFromKeychain() else { return fileResult }
+        guard let fileResult else { return keychainResult }
+        // Both expired: keep whichever expires last, since it's the likeliest
+        // to still have a refresh token the server accepts.
+        let keychainExpiry = keychainResult.tokens.first?.expiresAt ?? .distantPast
+        let fileExpiry = fileResult.tokens.first?.expiresAt ?? .distantPast
+        return keychainExpiry >= fileExpiry ? keychainResult : fileResult
     }
     
     private func discoverFromFile() throws -> DiscoveryResult? {
@@ -44,7 +66,7 @@ public struct ClaudeDiscovery: TokenDiscoverer {
         
         let refreshToken = oauth["refreshToken"] as? String
         let expiresAt: Date? = {
-            guard let ms = oauth["expiresAt"] as? Double else { return nil }
+            guard let ms = oauth["expiresAt"] as? Double, ms > 0 else { return nil }
             return Date(timeIntervalSince1970: ms / 1000)
         }()
         
@@ -59,10 +81,30 @@ public struct ClaudeDiscovery: TokenDiscoverer {
     }
     
     private func discoverFromKeychain() -> DiscoveryResult? {
-        guard let raw = readKeychain(keychainService) else {
-            return nil
+        var items = keychainItems(keychainService)
+        if items.isEmpty {
+            items = [KeychainItemRef(service: keychainService)]
         }
-        
+
+        // Newest first; stop at the first live token. Reads are capped
+        // because each one can prompt for the login password.
+        var bestExpired: DiscoveryResult?
+        for item in items.prefix(Self.maxKeychainReads) {
+            guard let raw = readKeychain(item),
+                  let result = parseKeychainItem(raw),
+                  let token = result.tokens.first else { continue }
+            if !token.isExpired {
+                return result
+            }
+            let bestExpiry = bestExpired?.tokens.first?.expiresAt ?? .distantPast
+            if bestExpired == nil || (token.expiresAt ?? .distantPast) > bestExpiry {
+                bestExpired = result
+            }
+        }
+        return bestExpired
+    }
+
+    private func parseKeychainItem(_ raw: String) -> DiscoveryResult? {
         // May be hex-encoded UTF-8
         let jsonString = decodeHexIfNeeded(raw)
         
@@ -75,7 +117,7 @@ public struct ClaudeDiscovery: TokenDiscoverer {
         
         let refreshToken = oauth["refreshToken"] as? String
         let expiresAt: Date? = {
-            guard let ms = oauth["expiresAt"] as? Double else { return nil }
+            guard let ms = oauth["expiresAt"] as? Double, ms > 0 else { return nil }
             return Date(timeIntervalSince1970: ms / 1000)
         }()
         

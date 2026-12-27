@@ -17,6 +17,13 @@ struct PeersDashboardView: View {
                     Image(systemName: "person.2.fill").foregroundStyle(accent)
                     Text("Friends").font(.system(size: 23, weight: .bold, design: .rounded))
                     Spacer()
+                    Button {
+                        peers.incoming = ""
+                        peers.inviteSheet = true
+                    } label: {
+                        Label("Invite friends", systemImage: "person.badge.plus")
+                    }
+                    .buttonStyle(.borderedProminent)
                     Picker("Week", selection: $peers.showLastWeek) {
                         Text("This week").tag(false)
                         Text("Last week").tag(true)
@@ -27,22 +34,26 @@ struct PeersDashboardView: View {
                         Text("Codex").tag(LLMService.codex)
                         Text("Claude").tag(LLMService.claude)
                     }.labelsHidden().pickerStyle(.segmented).frame(width: 164)
-                    Picker("Model", selection: $peers.model) {
-                        ForEach(peers.models, id: \.self) { Text($0).tag(String?.some($0)) }
-                        Text("All models").tag(String?.none)
-                    }.labelsHidden().frame(width: 165)
+                    if peers.showSamples {
+                        Picker("Model", selection: $peers.model) {
+                            ForEach(peers.models, id: \.self) { Text($0).tag(String?.some($0)) }
+                            Text("All models").tag(String?.none)
+                        }.labelsHidden().frame(width: 165)
+                    }
                     Spacer()
                     Text(peers.week.label).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 board
                 sharing
-                Label("Sample friends and token counts. Your quota stays on this Mac.", systemImage: "lock.fill")
+                Label(peers.showSamples ? "Sample friends and token counts. Your quota stays on this Mac."
+                      : "Friends are saved locally. Quotas and token counts are not synced.", systemImage: "lock.fill")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }.padding(22)
         }
         .frame(minWidth: 720, minHeight: 490)
         .background(PanelStyle.canvas(scheme))
         .tint(accent)
+        .sheet(isPresented: $peers.inviteSheet) { FriendInviteView(peers: peers) }
         .onReceive(clock) { _ in peers.refreshClock() }
     }
 
@@ -51,9 +62,12 @@ struct PeersDashboardView: View {
         let maximum = max(1, rows.compactMap(\.totalTokens).max() ?? 1)
         return VStack(spacing: 0) {
             HStack {
-                Text("Weekly tokens").font(.headline)
+                Picker("Roster", selection: $peers.showSamples) {
+                    Text("My friends (\(peers.book.contacts.count))").tag(false)
+                    Text("Sample board").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).frame(width: 235)
                 Spacer()
-                Text(peers.model == nil ? "All models · unranked" : "\(rows.filter { $0.rank != nil }.count) of \(rows.count) ranked")
+                Text(!peers.showSamples ? "Local contacts" : peers.model == nil ? "All models · unranked" : "\(rows.filter { $0.rank != nil }.count) of \(rows.count) ranked")
                     .foregroundStyle(.secondary).font(.caption)
             }.padding(.bottom, 14)
             Grid(horizontalSpacing: 22, verticalSpacing: 8) {
@@ -97,7 +111,7 @@ struct PeersDashboardView: View {
     }
 
     private func member(_ row: LeaderboardRow) -> some View {
-        let name = row.member.alias.replacingOccurrences(of: " (sample)", with: "")
+        let name = peers.showSamples ? row.member.alias.replacingOccurrences(of: " (sample)", with: "") : row.member.alias
         let color: Color = switch row.id {
         case "jules": .indigo
         case "lee": .orange
@@ -108,7 +122,7 @@ struct PeersDashboardView: View {
             Text(String(name.prefix(1))).font(.system(size: 12, weight: .bold))
                 .foregroundStyle(color).frame(width: 28, height: 28)
                 .background(color.opacity(0.15), in: Circle())
-            Text(name).fontWeight(.medium)
+            Text(name).fontWeight(.medium).lineLimit(1).help(name)
             Spacer(minLength: 4)
         }
     }

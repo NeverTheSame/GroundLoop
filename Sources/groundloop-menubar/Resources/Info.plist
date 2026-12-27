@@ -17,11 +17,24 @@
     <string>APPL</string>
     <key>CFBundleExecutable</key>
     <string>groundloop-menubar</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.groundloop.friends</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>groundloop</string></array>
+        </dict>
+    </array>
     <key>LSUIElement</key>
     <true/>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
 </dict>
 </plist>

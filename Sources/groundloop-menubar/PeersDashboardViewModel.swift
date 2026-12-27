@@ -14,6 +14,22 @@ final class PeersDashboardViewModel: ObservableObject {
     @Published var consent = ShareConsent()
 
     @Published private(set) var now = Date()
+    @Published var inviteSheet = false
+    @Published var incoming = ""
+    @Published var showSamples = true
+    @Published private(set) var book = FriendBook()
+    private static let bookKey = "friends.book.v1"
+    private var bookUnreadable = false
+
+    func changeBook<T>(_ change: (inout FriendBook) throws -> T) throws -> T {
+        guard !bookUnreadable else { throw CocoaError(.fileReadCorruptFile) }
+        var next = book
+        let result = try change(&next)
+        UserDefaults.standard.set(try JSONEncoder().encode(next), forKey: Self.bookKey)
+        book = next
+        return result
+    }
+
     private let events: [UsageEvent]
     private let members: [PeerMember]
 
@@ -46,6 +62,13 @@ final class PeersDashboardViewModel: ObservableObject {
             }
         }
         self.events = events
+        if let saved = UserDefaults.standard.data(forKey: Self.bookKey) {
+            do {
+                book = try JSONDecoder().decode(FriendBook.self, from: saved)
+                book.prune(now: now)
+                showSamples = book.contacts.isEmpty
+            } catch { bookUnreadable = true }
+        }
     }
 
     /// Advance the clock so week boundaries and staleness stay current.
@@ -61,7 +84,11 @@ final class PeersDashboardViewModel: ObservableObject {
     }
 
     var rows: [LeaderboardRow] {
-        Leaderboard.rows(members: members, events: events, week: week,
+        let friends = book.contacts.map {
+            PeerMember(id: $0.id.uuidString, alias: $0.alias, sharesTotals: false, updatedAt: nil)
+        }
+        let roster = showSamples ? members : members.filter { $0.id == Self.youID } + friends
+        return Leaderboard.rows(members: roster, events: showSamples ? events : [], week: week,
                          provider: provider, model: model, now: now)
     }
 
@@ -97,7 +124,7 @@ enum PeersWindow {
     private static var window: NSWindow?
     private static let model = PeersDashboardViewModel()
 
-    static func show(menu: MenuBarViewModel) {
+    static func show(menu: MenuBarViewModel, link: URL? = nil) {
         if window == nil {
             let host = NSHostingController(rootView: PeersDashboardView(peers: model).environmentObject(menu))
             let new = NSWindow(contentViewController: host)
@@ -110,6 +137,10 @@ enum PeersWindow {
             window = new
         }
         model.refreshClock()
+        if let link {
+            model.incoming = link.absoluteString
+            model.inviteSheet = true
+        }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }

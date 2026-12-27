@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>GroundLoop monetization tracker</title>
+<style>
+:root{--canvas:#f2f4f8;--card:#fff;--line:#dde2ea;--text:#141820;--muted:#5b6472;--accent:#007363;--on-accent:#fff;--warn:#9a5b00}
+@media (prefers-color-scheme:dark){:root{--canvas:#11131a;--card:#1b1e27;--line:#2c313d;--text:#eef1f6;--muted:#9aa3b2;--accent:#52e0c4;--on-accent:#06231e;--warn:#f0b458}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:780px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:24px;margin:0;display:flex;gap:10px;align-items:center}
+h1 b{color:var(--accent);font-size:32px;line-height:1}
+h2{font-size:17px;margin:0 0 6px}
+p{margin:6px 0}
+.muted,small{color:var(--muted)}
+small{display:block;font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:14px}
+.next{border:2px solid var(--accent)}
+.next .label{color:var(--accent);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.next p.action{font-size:18px;font-weight:600}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid .card{margin-top:14px}
+@media (max-width:620px){.grid{grid-template-columns:1fr}}
+ul{margin:6px 0;padding-left:18px}
+ol.steps{list-style:none;padding:0;margin:8px 0}
+ol.steps li{border-top:1px solid var(--line);padding:9px 0}
+ol.steps label{display:flex;gap:11px;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+li.done .title{color:var(--muted);text-decoration:line-through}
+.tag{font-size:11px;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:20px;padding:0 7px;margin-left:6px;white-space:nowrap}
+.exit{border-left:3px solid var(--accent);padding:4px 0 4px 11px;margin-top:8px;font-size:13.5px}
+.gate{color:var(--warn);font-weight:600}
+.head{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+button{font:inherit;font-weight:600;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:8px 14px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+textarea{width:100%;min-height:220px;margin-top:10px;background:var(--canvas);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px;font:12px/1.5 ui-monospace,Menlo,monospace}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+th,td{text-align:left;vertical-align:top;padding:7px 8px 7px 0;border-top:1px solid var(--line)}
+th{font-size:12px;color:var(--muted)}
+a{color:var(--accent)}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+  <h1><b aria-hidden="true">∞</b> GroundLoop monetization tracker</h1>
+  <p class="muted">From a free Mac app to a tested paid offer. No revenue, users or paid product yet.</p>
+
+  <section class="card next" aria-live="polite">
+    <div class="label">Next action</div>
+    <p class="action" id="next"></p>
+    <small id="nextWhy"></small>
+    <div class="bar" aria-hidden="true"><i id="fill"></i></div>
+    <small id="count"></small>
+    <small id="storage" class="gate"></small>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Free: MIT desktop app</h2>
+      <p>“See your next AI limit before you hit it.”</p>
+      <ul>
+        <li>Local quota monitoring in the Mac menu bar</li>
+        <li>History, pace markers, pinned account</li>
+        <li>CLI, including personal OmniRoute budget selection</li>
+      </ul>
+      <small>Solo and friend features stay free during validation. Friends is a local demo with fictional peers, so keep it out of the launch promise.</small>
+    </section>
+    <section class="card">
+      <h2>Paid: hypothesis, not built</h2>
+      <p>For team owners, not solo developers.</p>
+      <ul>
+        <li>Managed groups and access controls</li>
+        <li>Audit records</li>
+        <li>Spend policies</li>
+      </ul>
+      <small>Nothing here exists in code. Do not sell it as available.</small>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Pricing assumptions (all untested)</h2>
+    <ul>
+      <li>$5 per active member per month. A 10-member team would be $50 a month.</li>
+      <li>“Active member” still needs a written definition before the first offer.</li>
+      <li>Team owners have budget and authority to buy.</li>
+      <li>No charge by tokens consumed.</li>
+      <li>No claim that unused allowances can be transferred. Organization API budgets only.</li>
+      <li>No hosted billing until two willing teams have tested the offer.</li>
+    </ul>
+  </section>
+
+  <div id="phases"></div>
+
+  <section class="card next" id="store">
+    <div class="label">Mac App Store edition: separate, optional track</div>
+    <p class="action" id="storeNext"></p>
+    <small id="storeCount"></small>
+    <p>The current app cannot be submitted. A store edition is a smaller, sandboxed app where people paste a key that the provider allows. The full app stays on direct download.</p>
+    <h2>What each data source needs</h2>
+    <div class="scroll"><table>
+      <tr><th>Source</th><th>What the code does now</th><th>Store edition</th></tr>
+      <tr><td>Claude plans</td><td>Reads Claude Code's sign-in and refreshes it with Claude Code's client ID</td><td><b>Remove.</b> <a href="https://code.claude.com/docs/en/legal-and-compliance">Anthropic forbids</a> collecting or storing these credentials. This applies to direct download too.</td></tr>
+      <tr><td>Codex, Cursor, Copilot</td><td>Calls internal endpoints. Copilot requests identify as GitHubCopilotChat.</td><td><b>Remove</b> unless the provider gives written permission</td></tr>
+      <tr><td>Antigravity, Windsurf</td><td>Runs ps, lsof or sqlite3 to find sign-ins</td><td><b>Remove.</b> Conflicts with the sandbox</td></tr>
+      <tr><td>GLM</td><td>Uses an API key</td><td>Off until its terms are checked</td></tr>
+      <tr><td>OpenRouter</td><td>Uses an API key, but calls /credits first, which rejects ordinary keys</td><td><b>Best first candidate.</b> Use the documented <a href="https://openrouter.ai/docs/api-reference/limits">/api/v1/key</a>. Check its terms.</td></tr>
+      <tr><td>Anthropic organization usage</td><td>Not built</td><td><b>Candidate for the paid team offer.</b> The <a href="https://platform.claude.com/docs/en/api/usage-cost-api">documented usage and cost API</a> needs an organization admin key. Claude Team plans cannot use it.</td></tr>
+    </table></div>
+    <h2 style="margin-top:16px">How the money works in the store</h2>
+    <ul>
+      <li>Paid features sold to individuals must use Apple's In-App Purchase. License keys are not allowed (3.1.1, 2.4.5(vi)).</li>
+      <li>Apple takes 15% under its <a href="https://developer.apple.com/app-store/small-business-program/">Small Business Program</a>, which you must join. A $5 member leaves $4.25 before tax.</li>
+      <li>Team plans sold directly to organizations may be billed outside Apple (3.1.3(c)). That wording covers apps sold only to organizations, so ask App Review before relying on it in a free public app.</li>
+      <li>Outside the US storefront, the app may not point people to another way to pay without an Apple entitlement (3.1.1(a), 3.1.3).</li>
+    </ul>
+    <small>Rule numbers refer to <a href="https://developer.apple.com/app-store/review/guidelines/">Apple's App Review Guidelines</a>, version of 16 October 2026, read on 26 December 2026. Sandbox conflicts come from reading the code, not from a sandboxed test run.</small>
+  </section>
+  <div id="storePhases"></div>
+
+  <div class="actions">
+    <button class="primary" id="export">Export Markdown</button>
+    <button id="reset">Reset to verified state</button>
+  </div>
+  <textarea id="md" readonly hidden aria-label="Markdown export"></textarea>
+
+  <section class="card">
+    <h2>About the pre-checked steps</h2>
+    <p>Checked against a clean copy of commit <code>9d1ae30</code>: debug build succeeded, 39 Swift tests passed, 10 OmniRoute mock scenarios passed. Uncommitted work is not counted.</p>
+    <small>Sources: docs/launch-and-routing.md and docs/peer-plan.md. The Mac App Store track was added on 26 December 2026 from a code review and Apple's guidelines. Criteria marked “proposed” were written for this tracker and are not in those documents.</small>
+  </section>
+</main>
+
+<script>
+"use strict";
+// step: [id, title, detail, verified]
+const PHASES = [
+  {name:"0. Foundation", exit:"HEAD builds and all tests pass. Met at 9d1ae30.", steps:[
+    ["f-app","Build the menu bar app and CLI under the MIT license","Builds from HEAD. LICENSE is in the repo.",true],
+    ["f-tests","Keep a passing test suite","39 tests passed, including separate GLM session and weekly quotas.",true],
+    ["f-friends","Build the local-only Friends demo","Synthetic peers, disclosure preview, no invitations or uploads.",true],
+    ["f-omni","Add personal OmniRoute budget selection","CLI only. 10 mock scenarios passed. No live provider contacted.",true],
+    ["f-docs","Draft positioning, pricing hypothesis and peer plan","Both documents are committed.",true]
+  ]},
+  {name:"1. Beta readiness", gate:"No external tester before the provider review is done.",
+   exit:"Every distributed integration is approved or disabled, and a clean Mac reaches a first reading from the downloaded file.", steps:[
+    ["r-fix","Commit the Claude re-import fix with its tests","It was not in 9d1ae30."],
+    ["r-review","Review credential discovery and refresh for every provider","Claude is already answered: Anthropic forbids collecting or storing Claude.ai credentials, so disable it. Check the rest, and treat unknown as disabled."],
+    ["r-disable","Disable unapproved paths in distributed builds","Includes discovery and token refresh. Claude plan readings go away, so rewrite the launch promise to match what is left."],
+    ["r-release","Track and audit a release script","The local script is only a starting point."],
+    ["r-sign","Produce a universal, Developer ID signed and notarized ZIP","Testers must never create their own signing identity."],
+    ["r-clean","Verify the downloaded artifact on a clean Mac","Test first launch, permissions and uninstall."]
+  ]},
+  {name:"2. Private beta", exit:"8 of 10 reach a first reading within 3 minutes without help, 5 use it again in week two, and at least 1 gives a decision the reading changed.", steps:[
+    ["b-recruit","Recruit 10 Mac developers","Include 5 who already use a quota tool."],
+    ["b-watch","Watch each first launch without coaching","Record time to first reading."],
+    ["b-week2","Follow up in week two","Ask what they opened, and which tool they stopped opening."],
+    ["b-decide","Decide: fix onboarding or continue","Missed criteria mean fix and retest, not expand."]
+  ]},
+  {name:"3. Distribution", exit:"The same checksummed release installs, upgrades and uninstalls cleanly by direct download and by Homebrew.", steps:[
+    ["d-github","Publish on GitHub Releases","Signed ZIP, SHA-256, versioned notes, minimum macOS, permissions, uninstall steps."],
+    ["d-demo","Record a 30-second demo with synthetic data","Show 75% used, two hours to reset, the projected hit time (labelled an estimate), then a second account."],
+    ["d-brew","Publish a maintainer Homebrew tap","Versioned cask and checksum pointing to the same release."],
+    ["d-test","Test install, upgrade and uninstall on both paths","The Mac App Store has its own track below."]
+  ]},
+  {name:"4. Customer validation", exit:"3 owner interviews written up, and at least 2 teams willing to hear a priced offer (threshold proposed).", steps:[
+    ["v-find","Find 3 team owners who can approve spending",""],
+    ["v-interview","Interview them about groups, access, audit and spend policy","Ask about current workaround, unused budget and who signs. Avoid productivity rankings."],
+    ["v-define","Define “active member” and the smallest paid feature","Use only problems owners raised."]
+  ]},
+  {name:"5. Paid pilots", gate:"Verify contract terms and intended use with each organization first.",
+   exit:"Both teams receive a written $5 offer and give a yes or no. Continue only if at least 1 pays (threshold proposed).", steps:[
+    ["p-terms","Confirm the use is permitted for each team","No resale, API passthrough or subscription routing."],
+    ["p-offer","Offer $5 per active member per month to 2 willing teams","Supervised and manual. No hosted billing yet."],
+    ["p-run","Run a 30-day pilot with agreed success measures","Duration proposed. Set spending caps and a kill switch."],
+    ["p-decide","Decide: build billing, change the offer, or stay free","Write down the reason."]
+  ]},
+  {name:"6. Public launch", exit:"Visits, downloads and voluntary week-two follow-ups recorded per channel. Under 100 visits, report raw counts only.", steps:[
+    ["l-readme","Update the README with the demo recording",""],
+    ["l-hn","Post a runnable Show HN","Confirm the release gate still holds."],
+    ["l-reddit","Try r/macapps one week later","Check community rules first."],
+    ["l-compare","Compare channels","Never collect prompts or per-account usage for marketing."]
+  ]},
+  {name:"7. Retention", exit:"At least 40% of activated users who agree to follow up still use it in week four (proposed), and every paying team renews once or gives a reason.", steps:[
+    ["t-diary","Collect voluntary diaries or consented counts","First reading and week-two and week-four use only."],
+    ["t-drop","Interview people who stopped",""],
+    ["t-fix","Fix the top drop-off reason and measure again",""],
+    ["t-renew","Review each paid pilot at renewal","Record renewal, churn and reason."]
+  ]},
+  {store:true, name:"Store A. Is it worth building?", gate:"Stop here if the allowed sources do not make a useful app.",
+   exit:"At least one source is permitted in writing or by published terms, and 3 of 5 testers would use the app with only those sources (threshold proposed).", steps:[
+    ["s-perm","List the sources you can prove you may use","Save the terms or written permission for each. Apple can ask for it (5.2.2)."],
+    ["s-value","Show 5 beta testers a version with only those sources","Ask if they would still install it."],
+    ["s-account","Enroll in the Apple Developer Program","Same account as Developer ID signing. An organization account needs a D-U-N-S number."]
+  ]},
+  {store:true, name:"Store B. Build the sandboxed edition", exit:"A sandboxed build shows a real reading from a pasted key, with no sandbox violations in Console.", steps:[
+    ["s-xcode","Add an Xcode app target that shares the GroundLoop library","Store builds must be packaged and submitted with Xcode's tools (2.4.5(ii))."],
+    ["s-sandbox","Turn on App Sandbox with outgoing network access only","Required by 2.4.5(i). There is no entitlements file today."],
+    ["s-strip","Compile out discovery, Claude refresh and every removed source","Leave them out of the binary, not just hidden. That includes ps, lsof, sqlite3 and the copied client IDs."],
+    ["s-paste","Add key entry and store keys in the app's own Keychain items","Show what each key can read before saving it."],
+    ["s-demo","Remove the Friends demo","Apple does not accept demos or betas on the store (2.2)."],
+    ["s-login","Confirm launch at login stays off until the user turns it on","Off by default in the November review. Recheck in the store build (2.4.5(iii))."]
+  ]},
+  {store:true, name:"Store C. Privacy, brand and payment", exit:"The policy is live and matches the network traffic, and a sandbox purchase can be bought and restored if anything is sold.", steps:[
+    ["s-policy","Publish a privacy policy and link it inside the app","Required in both places (5.1.1(i)). State which keys are kept and which hosts receive them."],
+    ["s-manifest","Add PrivacyInfo.xcprivacy and fill in the privacy label","Declare any required-reason APIs the code uses."],
+    ["s-brand","Replace the provider logos with plain text names","The app bundles seven provider logos. Protected marks need permission (5.2.1)."],
+    ["s-icon","Add an app icon, screenshots and VoiceOver labels","There is no app icon in the bundle today."],
+    ["s-iap","Launch free, or add In-App Purchase before charging","If you sell: StoreKit subscription, Restore Purchases, the Paid Apps agreement and the Small Business Program."],
+    ["s-delete","If you add GroundLoop accounts, add account deletion in the app","Only needed once Friends or teams has a sign-in (5.1.1(v))."]
+  ]},
+  {store:true, name:"Store D. Submit", exit:"Approved, or rejected with a written reason and a decision to fix or stop.", steps:[
+    ["s-review","Write review notes with a working demo key","Explain each source and attach the permission from Store A."],
+    ["s-updates","Remove links to GitHub or Homebrew updates from the store build","Store apps may update only through the store (2.4.5(vii))."],
+    ["s-tf","Test through TestFlight on a clean Mac","First launch, key entry, removal and uninstall."],
+    ["s-submit","Submit for review",""]
+  ]}
+];
+
+const KEY = "groundloop.monetization.v1";
+const all = PHASES.flatMap(p => p.steps.map(s => ({id:s[0], title:s[1], detail:s[2], verified:!!s[3], phase:p})));
+const core = all.filter(s => !s.phase.store), store = all.filter(s => s.phase.store);
+const el = id => document.getElementById(id);
+let saved = {}, canSave = true;
+
+try {
+  const raw = JSON.parse(localStorage.getItem(KEY) || "{}");
+  if (raw && typeof raw === "object") saved = raw;
+} catch (e) { canSave = false; }
+
+const isDone = s => typeof saved[s.id] === "boolean" ? saved[s.id] : s.verified;
+
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(saved)); canSave = true; }
+  catch (e) { canSave = false; }
+}
+
+function node(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+
+function build() {
+  for (const phase of PHASES) {
+    const card = node("section", "", "card");
+    const head = node("div", "", "head");
+    phase.counter = node("span", "", "muted");
+    head.append(node("h2", phase.name), phase.counter);
+    card.append(head);
+    if (phase.gate) card.append(node("p", phase.gate, "gate"));
+    const list = node("ol", "", "steps");
+    for (const s of all.filter(x => x.phase === phase)) {
+      s.row = node("li");
+      const label = node("label");
+      s.box = node("input");
+      s.box.type = "checkbox";
+      s.box.id = s.id;
+      s.box.addEventListener("change", () => { saved[s.id] = s.box.checked; persist(); render(); });
+      const text = node("span");
+      text.append(node("span", s.title, "title"));
+      if (s.verified) text.append(node("span", "verified in HEAD", "tag"));
+      if (s.detail) text.append(node("small", s.detail));
+      label.append(s.box, text);
+      s.row.append(label);
+      list.append(s.row);
+    }
+    card.append(list, node("div", "Exit criteria: " + phase.exit, "exit"));
+    el(phase.store ? "storePhases" : "phases").append(card);
+  }
+}
+
+function render() {
+  for (const s of all) {
+    s.box.checked = isDone(s);
+    s.row.classList.toggle("done", isDone(s));
+  }
+  for (const p of PHASES) {
+    const mine = all.filter(s => s.phase === p);
+    p.counter.textContent = mine.filter(isDone).length + " / " + mine.length;
+  }
+  const done = core.filter(isDone).length;
+  const next = core.find(s => !isDone(s));
+  const storeNext = store.find(s => !isDone(s));
+  el("storeNext").textContent = storeNext ? "Next: " + storeNext.title : "Every store step is checked.";
+  el("storeCount").textContent = store.filter(isDone).length + " of " + store.length + " store steps done";
+  el("next").textContent = next ? next.title : "Every step is checked.";
+  el("nextWhy").textContent = next ? [next.phase.name, next.detail].filter(Boolean).join(" · ") : "Review retention monthly.";
+  el("fill").style.width = (100 * done / core.length) + "%";
+  el("count").textContent = done + " of " + core.length + " steps done";
+  el("storage").textContent = canSave ? "" : "This browser is blocking local storage. Export before closing.";
+  el("md").hidden = true;
+}
+
+function markdown() {
+  const out = ["# GroundLoop monetization tracker", "", "Exported " + new Date().toISOString().slice(0, 10) + ". Baseline: commit 9d1ae30.", "",
+    "## Positioning", "", "- Free (MIT): local Mac quota monitoring, history, pace, CLI. Solo and friend features stay free during validation (Friends is a local demo).",
+    "- Paid (hypothesis, not built): managed team groups, access controls, audit records, spend policies.", "",
+    "## Pricing assumptions (untested)", "", "- $5 per active member per month; \"active member\" not yet defined.",
+    "- No charge by tokens. No transfer of unused allowances.", "- No hosted billing before two willing teams test the offer."];
+  out.push("", "## Mac App Store rules", "", "- The current app cannot be submitted. The store edition is sandboxed and uses pasted, permitted keys only.",
+    "- Remove Claude plan sign-in (forbidden by Anthropic), Codex, Cursor, Copilot, Antigravity and Windsurf unless permitted in writing.",
+    "- Candidates: OpenRouter key usage; Anthropic organization usage with an admin key for the paid team offer.",
+    "- Sales to individuals use In-App Purchase. At 15% commission, $5 leaves $4.25 before tax.",
+    "- Direct billing for organizations may be possible under 3.1.3(c). Ask App Review first.");
+  for (const p of PHASES) {
+    out.push("", "## " + p.name, "");
+    if (p.gate) out.push("**Gate:** " + p.gate, "");
+    for (const s of all.filter(x => x.phase === p)) {
+      out.push("- [" + (isDone(s) ? "x" : " ") + "] " + s.title + (s.detail ? " — " + s.detail : ""));
+    }
+    out.push("", "**Exit criteria:** " + p.exit);
+  }
+  return out.join("\n") + "\n";
+}
+
+el("export").addEventListener("click", () => {
+  const text = markdown();
+  el("md").value = text;
+  el("md").hidden = false;
+  const url = URL.createObjectURL(new Blob([text], {type:"text/markdown"}));
+  const a = node("a");
+  a.href = url;
+  a.download = "groundloop-monetization.md";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+el("reset").addEventListener("click", () => {
+  if (!confirm("Discard your checkmarks and restore only the verified steps?")) return;
+  saved = {};
+  persist();
+  render();
+});
+
+build();
+render();
+</script>
+</body>
+</html>

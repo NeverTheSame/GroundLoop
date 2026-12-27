@@ -54,6 +54,7 @@ struct HistoryChartView: View {
                         .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Close history")
             }
 
             Picker("Range", selection: $range) {

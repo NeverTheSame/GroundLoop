@@ -23,8 +23,8 @@ struct FooterView: View {
             } label: {
                 Image(systemName: "person.2")
             }
-            .help("Friends (prototype)")
-            .accessibilityLabel("Friends (prototype)")
+            .help("Friends")
+            .accessibilityLabel("Friends")
 
             Button {
                 openPreferences()

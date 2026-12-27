@@ -28,6 +28,8 @@ cd GroundLoop
 ./Scripts/install-menubar.sh
 ```
 
+On another Mac, use the same commands and sign in to your tools there. If you already have a checkout, quit GroundLoop and run `git pull --ff-only` and `./Scripts/install-menubar.sh` from that checkout instead.
+
 The script builds and signs the app, replaces any installation in `/Applications` and launches it. It may create a local signing certificate and request your Mac password. Quit any running copy first.
 
 1. Open GroundLoop in the menu bar. Choose **Discover Now** to import available credentials, or use **+** to add one account.
@@ -70,9 +72,17 @@ GroundLoop checks usage independently of your coding requests. The menu bar app 
 
 Metrics vary by provider and plan. If discovery finds nothing, sign in to the original tool and retry. For Antigravity, keep the tool running. If a saved login expires, sign in again and rediscover it.
 
-## Friends preview
+## Invite a friend
 
-Open the two-person button in the footer to explore the weekly dashboard with three sample users. The sharing controls only preview what others would see. No peer data is sent.
+Both Macs need a build with invitation support. Open the two-person icon in the footer and choose **Invite friends**.
+
+1. Enter a nickname and choose **Create invite**, then **Share invite** or **Copy link**. Send the link privately to one person.
+2. Your friend opens the link or pastes it into **Invite friends**, checks the nickname, enters their own and chooses **Accept & create reply**.
+3. They share the reply back. Open it on the original Mac and choose **Add friend**. Both of you can now see the contact under **My friends**.
+
+Links expire after 24 hours. The original Mac accepts one reply per invite. Canceling an invite rejects future replies there. Removing a friend affects your Mac only. Links contain readable nicknames, random IDs and an expiry. Anyone with the link can reply, so verify the sender in your private conversation. These links grant no quota or account access.
+
+The **Sample board** uses fictional data. Real friends stay private until syncing exists. The switches preview potential sharing without transmitting data.
 
 [View the dashboard in dark mode](docs/images/friends-dark.png) · [Light mode](docs/images/friends-light.png)
 
@@ -107,3 +117,9 @@ See the [roadmap](ROADMAP.md) and [limit projection design](docs/superpowers/spe
 ## Credits
 
 GroundLoop grew out of [LLMUsage](https://github.com/phimage/LLMUsage) by Eric Marchand and is developed separately. [MIT license](LICENSE).
+
+## Releasing
+
+On a Mac with Xcode, run `./Scripts/release.sh --dry-run` to build an ad-hoc signed universal ZIP for Apple silicon and Intel. The script replaces the contents of `dist/`. This local build is not notarized.
+
+For distribution, configure a Developer ID Application identity and a notarytool profile named `groundloop-notary`. Review the [release script](Scripts/release.sh) before running it without `--dry-run`, which submits the app to Apple for notarization. Verify the downloaded ZIP on a clean Mac before announcing it.
