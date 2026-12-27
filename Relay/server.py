@@ -25,15 +25,19 @@ MAX_BODY = 8192
 MAX_BLOB_CHARS = 2048
 MIN_SEALED_BYTES = 12 + 16  # AES-GCM combined form: nonce + tag
 MAX_CLIENTS = 10000
+MAX_SNAPSHOT_CHARS = 4096
+SNAPSHOT_SECONDS = 3600
+CHANNEL_IDLE_SECONDS = 90 * 24 * 3600
 
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 TOKEN_RE = re.compile(r"[0-9a-f]{64}")
+REVISION_RE = re.compile(r"0|[1-9][0-9]{0,17}")
 
 
 class Limits:
     def __init__(self, burst=60, rate=1.0, create_burst=20, create_rate=1 / 60,
                  global_burst=200, global_rate=50.0, max_entries=10000,
-                 max_connections=64, request_deadline=10.0, client_ip_header=None):
+                 max_connections=64, request_deadline=10.0, client_ip_header=None, max_channels=10000):
         self.burst, self.rate = burst, rate
         self.create_burst, self.create_rate = create_burst, create_rate
         self.global_burst, self.global_rate = global_burst, global_rate
@@ -41,6 +45,7 @@ class Limits:
         self.max_connections = max_connections
         self.request_deadline = request_deadline
         self.client_ip_header = client_ip_header
+        self.max_channels = max_channels
 
 
 class Buckets:
@@ -68,18 +73,30 @@ def digest(token):
 
 
 class Store:
-    def __init__(self, path, clock, max_entries):
+    def __init__(self, path, clock, max_entries, max_channels=10000):
         self.clock, self.max_entries = clock, max_entries
+        self.max_channels = max_channels
         self.lock = threading.Lock()
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.execute("PRAGMA secure_delete = ON")
         self.db.execute("CREATE TABLE IF NOT EXISTS invites (id TEXT PRIMARY KEY, owner TEXT NOT NULL,"
                         " invite TEXT NOT NULL, claim TEXT, reply TEXT, expires REAL NOT NULL)")
         self.db.execute("CREATE INDEX IF NOT EXISTS invites_expires ON invites (expires)")
+        # Friend status. One row per direction; only the latest sealed snapshot is kept.
+        self.db.execute("CREATE TABLE IF NOT EXISTS channels (channel TEXT PRIMARY KEY,"
+                        " closed INTEGER NOT NULL DEFAULT 0, seen REAL NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS slots (channel TEXT NOT NULL, side TEXT NOT NULL,"
+                        " cap TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT -1, sealed TEXT,"
+                        " withdrawn INTEGER NOT NULL DEFAULT 0, expires REAL, PRIMARY KEY (channel, side))")
         self.purge()
 
     def _purge(self):
-        self.db.execute("DELETE FROM invites WHERE expires <= ?", (self.clock(),))
+        now = self.clock()
+        self.db.execute("DELETE FROM invites WHERE expires <= ?", (now,))
+        self.db.execute("UPDATE slots SET sealed = NULL, expires = NULL WHERE expires <= ?", (now,))
+        idle = (now - CHANNEL_IDLE_SECONDS,)
+        self.db.execute("DELETE FROM slots WHERE channel IN (SELECT channel FROM channels WHERE seen <= ?)", idle)
+        self.db.execute("DELETE FROM channels WHERE seen <= ?", idle)
 
     def purge(self):
         with self.lock:
@@ -132,6 +149,106 @@ class Store:
             self.db.execute("DELETE FROM invites WHERE id = ?", (id,))
             return 200, {}
 
+    def _channel(self, channel):
+        self._purge()
+        return self.db.execute("SELECT closed FROM channels WHERE channel = ?", (channel,)).fetchone()
+
+    def _enter(self, channel, side, cap):
+        """Returns (error, row). A wrong capability looks like an unknown channel."""
+        state = self._channel(channel)
+        row = self.db.execute("SELECT cap, revision, sealed, withdrawn FROM slots WHERE channel = ? AND side = ?",
+                              (channel, side)).fetchone()
+        if not state or not row or not hmac.compare_digest(row[0], digest(cap)):
+            return (404, {"error": "not found"}), None
+        self.db.execute("UPDATE channels SET seen = ? WHERE channel = ?", (self.clock(), channel))
+        if state[0]:
+            return (410, {"error": "disconnected"}), None
+        return None, row
+
+    def has_channel(self, channel):
+        with self.lock:
+            return self._channel(channel) is not None
+
+    def peek(self, id):
+        """The sealed invite without claiming it, so a joiner can refuse it first."""
+        with self.lock:
+            self._purge()
+            row = self.db.execute("SELECT invite FROM invites WHERE id = ?", (id,)).fetchone()
+            if not row:
+                return 404, {"error": "not found"}
+            return 200, {"invite": row[0]}
+
+    def open(self, channel, side, cap):
+        with self.lock:
+            state = self._channel(channel)
+            if not state:
+                if self.db.execute("SELECT COUNT(*) FROM channels").fetchone()[0] >= self.max_channels:
+                    return 503, {"error": "full"}
+                self.db.execute("INSERT INTO channels (channel, seen) VALUES (?, ?)", (channel, self.clock()))
+            elif state[0]:
+                return 410, {"error": "disconnected"}
+            row = self.db.execute("SELECT cap FROM slots WHERE channel = ? AND side = ?", (channel, side)).fetchone()
+            if row and not hmac.compare_digest(row[0], digest(cap)):
+                return 409, {"error": "conflict"}
+            if not row:
+                self.db.execute("INSERT INTO slots (channel, side, cap) VALUES (?, ?, ?)", (channel, side, digest(cap)))
+            self.db.execute("UPDATE channels SET seen = ? WHERE channel = ?", (self.clock(), channel))
+            return 200, {}
+
+    def publish(self, channel, side, cap, revision, sealed):
+        with self.lock:
+            error, row = self._enter(channel, side, cap)
+            if error:
+                return error
+            number = int(revision)
+            if number == row[1] and row[2] == sealed:
+                return 200, {}
+            if number <= row[1]:
+                return 409, {"error": "old revision"}
+            self.db.execute("UPDATE slots SET revision = ?, sealed = ?, withdrawn = 0, expires = ?"
+                            " WHERE channel = ? AND side = ?",
+                            (number, sealed, self.clock() + SNAPSHOT_SECONDS, channel, side))
+            return 200, {}
+
+    def withdraw(self, channel, side, cap, revision):
+        with self.lock:
+            error, row = self._enter(channel, side, cap)
+            if error:
+                return error
+            number = int(revision)
+            if number == row[1] and row[3]:
+                return 200, {}
+            if number <= row[1]:
+                return 409, {"error": "old revision"}
+            self.db.execute("UPDATE slots SET revision = ?, sealed = NULL, withdrawn = 1, expires = NULL"
+                            " WHERE channel = ? AND side = ?", (number, channel, side))
+            return 200, {}
+
+    def read(self, channel, side, cap):
+        with self.lock:
+            error, _ = self._enter(channel, side, cap)
+            if error:
+                return error
+            row = self.db.execute("SELECT revision, sealed, withdrawn FROM slots WHERE channel = ? AND side != ?",
+                                  (channel, side)).fetchone()
+            if not row:
+                return 200, {}
+            answer = {"joined": "1"}
+            if row[2]:
+                answer.update(revision=str(row[0]), withdrawn="1")
+            elif row[1] is not None:
+                answer.update(revision=str(row[0]), sealed=row[1])
+            return 200, answer
+
+    def disconnect(self, channel, side, cap):
+        with self.lock:
+            error, _ = self._enter(channel, side, cap)
+            if error:
+                return (200, {}) if error[0] == 410 else error
+            self.db.execute("UPDATE channels SET closed = 1 WHERE channel = ?", (channel,))
+            self.db.execute("UPDATE slots SET sealed = NULL, expires = NULL WHERE channel = ?", (channel,))
+            return 200, {}
+
 
 def is_uuid(value):
     return UUID_RE.fullmatch(value) is not None
@@ -141,8 +258,8 @@ def is_token(value):
     return TOKEN_RE.fullmatch(value) is not None
 
 
-def is_sealed(value):
-    if len(value) > MAX_BLOB_CHARS:
+def is_sealed(value, limit=MAX_BLOB_CHARS):
+    if len(value) > limit:
         return False
     try:
         return len(base64.b64decode(value.encode("ascii"), validate=True)) >= MIN_SEALED_BYTES
@@ -150,11 +267,31 @@ def is_sealed(value):
         return False
 
 
+def is_snapshot(value):
+    return is_sealed(value, MAX_SNAPSHOT_CHARS)
+
+
+def is_side(value):
+    return value in ("a", "b")
+
+
+def is_revision(value):
+    return REVISION_RE.fullmatch(value) is not None
+
+
+MEMBER = {"channel": is_token, "side": is_side, "cap": is_token}
+
 ROUTES = {
     "/v2/create": ("create", {"id": is_uuid, "owner": is_token, "invite": is_sealed}),
     "/v2/join": ("join", {"id": is_uuid, "reply": is_sealed, "claim": is_token}),
     "/v2/check": ("check", {"id": is_uuid, "owner": is_token}),
     "/v2/cancel": ("cancel", {"id": is_uuid, "owner": is_token}),
+    "/v3/peek": ("peek", {"id": is_uuid}),
+    "/v3/open": ("open", MEMBER),
+    "/v3/publish": ("publish", {**MEMBER, "revision": is_revision, "sealed": is_snapshot}),
+    "/v3/withdraw": ("withdraw", {**MEMBER, "revision": is_revision}),
+    "/v3/read": ("read", MEMBER),
+    "/v3/disconnect": ("disconnect", MEMBER),
 }
 
 
@@ -225,6 +362,10 @@ class Handler(BaseHTTPRequestHandler):
         if action == "create" and not server.creators.take(client):
             return self.reply(429, {"error": "slow down"})
         try:
+            # New channels are held for months, so they are rationed like new invites.
+            if (action == "open" and not server.store.has_channel(body["channel"])
+                    and not server.openers.take(client)):
+                return self.reply(429, {"error": "slow down"})
             status, answer = getattr(server.store, action)(**body)
         except sqlite3.Error as error:
             print("storage error: %s" % type(error).__name__, file=sys.stderr)
@@ -240,6 +381,7 @@ class Server(ThreadingHTTPServer):
         self.store, self.limits = store, limits
         self.clients = Buckets(limits.burst, limits.rate, clock)
         self.creators = Buckets(limits.create_burst, limits.create_rate, clock)
+        self.openers = Buckets(limits.create_burst, limits.create_rate, clock)
         self.everyone = Buckets(limits.global_burst, limits.global_rate, clock)
         self.slots = threading.BoundedSemaphore(limits.max_connections)
         self.purged = time.monotonic()
@@ -287,7 +429,8 @@ class Server(ThreadingHTTPServer):
 
 def make_server(db_path, host, port, clock=time.time, limits=None):
     limits = limits or Limits()
-    return Server((host, port), Store(db_path, clock, limits.max_entries), limits, clock)
+    store = Store(db_path, clock, limits.max_entries, limits.max_channels)
+    return Server((host, port), store, limits, clock)
 
 
 def main():

@@ -20,23 +20,41 @@ public enum UsageFormat: Codable, Sendable {
     case count(used: Int, limit: Int, suffix: String)
 }
 
+/// Quota windows that can be shown to friends. Other metrics stay untyped.
+public enum QuotaWindow: String, Codable, Sendable, CaseIterable {
+    case session
+    case weekly
+    case monthlySpend = "monthly_spend"
+
+    public var displayName: String {
+        switch self {
+        case .session: "Session"
+        case .weekly: "Weekly"
+        case .monthlySpend: "Monthly spend"
+        }
+    }
+}
+
 /// A single usage metric line
 public struct UsageMetric: Codable, Sendable {
     public let label: String
     public let usedPercent: Double     // 0-100
     public let format: UsageFormat
     public let period: UsagePeriod?
+    public let window: QuotaWindow?
     
     public init(
         label: String,
         usedPercent: Double,
         format: UsageFormat,
-        period: UsagePeriod? = nil
+        period: UsagePeriod? = nil,
+        window: QuotaWindow? = nil
     ) {
         self.label = label
         self.usedPercent = min(100, max(0, usedPercent))
         self.format = format
         self.period = period
+        self.window = window
     }
 }
 

@@ -62,7 +62,8 @@ public struct ClaudeClient: UsageClient {
                 label: "Session",
                 usedPercent: utilization,
                 format: .percent,
-                period: UsagePeriod(label: "5 hours", resetsAt: resetsAt, durationMs: 5 * 60 * 60 * 1000)
+                period: UsagePeriod(label: "5 hours", resetsAt: resetsAt, durationMs: 5 * 60 * 60 * 1000),
+                window: .session
             ))
         }
         
@@ -74,7 +75,8 @@ public struct ClaudeClient: UsageClient {
                 label: "Weekly",
                 usedPercent: utilization,
                 format: .percent,
-                period: UsagePeriod(label: "7 days", resetsAt: resetsAt, durationMs: 7 * 24 * 60 * 60 * 1000)
+                period: UsagePeriod(label: "7 days", resetsAt: resetsAt, durationMs: 7 * 24 * 60 * 60 * 1000),
+                window: .weekly
             ))
         }
         
@@ -111,7 +113,8 @@ public struct ClaudeClient: UsageClient {
                 label: "Monthly spend",
                 usedPercent: used / limit * 100,
                 format: .dollars(used: used / scale, limit: limit / scale),
-                period: nil
+                period: nil,
+                window: .monthlySpend
             ))
         }
 

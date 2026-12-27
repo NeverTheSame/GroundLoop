@@ -78,7 +78,8 @@ struct FriendInviteView: View {
                                 .lineLimit(1).foregroundStyle(PanelStyle.accent(scheme))
                             Spacer()
                             Text(contact.paired == true ? "Connected" : "Local only").foregroundStyle(.secondary)
-                            Button("Remove locally") {
+                            Button("Remove") {
+                                Task { await peers.status.disconnect(contact.id) }
                                 do {
                                     try peers.changeBook { $0.remove(contact.id) }
                                     peers.notice = "Removed on this Mac."
@@ -92,7 +93,7 @@ struct FriendInviteView: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(height: 138)
-            Text("Anyone with the link can join. The relay exchanges encrypted nicknames and IDs. No quotas, prompts or credentials are shared.")
+            Text("Anyone with the link can join. The relay exchanges encrypted nicknames and IDs. No prompts or credentials are shared. Quota status is sent only if you turn on status sharing and choose it for a friend.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(22).frame(width: 540)

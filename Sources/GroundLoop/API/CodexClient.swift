@@ -55,7 +55,8 @@ public struct CodexClient: UsageClient {
                 label: "Session",
                 usedPercent: primaryPercent,
                 format: .percent,
-                period: UsagePeriod(label: "5 hours", resetsAt: resetsAt, durationMs: sessionPeriodMs)
+                period: UsagePeriod(label: "5 hours", resetsAt: resetsAt, durationMs: sessionPeriodMs),
+                window: .session
             ))
         }
         
@@ -65,7 +66,8 @@ public struct CodexClient: UsageClient {
                 label: "Weekly",
                 usedPercent: secondaryPercent,
                 format: .percent,
-                period: UsagePeriod(label: "7 days", resetsAt: resetsAt, durationMs: weeklyPeriodMs)
+                period: UsagePeriod(label: "7 days", resetsAt: resetsAt, durationMs: weeklyPeriodMs),
+                window: .weekly
             ))
         }
         
@@ -78,7 +80,8 @@ public struct CodexClient: UsageClient {
                     label: "Session",
                     usedPercent: usedPercent,
                     format: .percent,
-                    period: UsagePeriod(label: "5 hours", resetsAt: resetsAt, durationMs: sessionPeriodMs)
+                    period: UsagePeriod(label: "5 hours", resetsAt: resetsAt, durationMs: sessionPeriodMs),
+                window: .session
                 ))
             }
             if let secondary = rateLimit["secondary_window"] as? [String: Any],
@@ -88,7 +91,8 @@ public struct CodexClient: UsageClient {
                     label: "Weekly",
                     usedPercent: usedPercent,
                     format: .percent,
-                    period: UsagePeriod(label: "7 days", resetsAt: resetsAt, durationMs: weeklyPeriodMs)
+                    period: UsagePeriod(label: "7 days", resetsAt: resetsAt, durationMs: weeklyPeriodMs),
+                window: .weekly
                 ))
             }
         }

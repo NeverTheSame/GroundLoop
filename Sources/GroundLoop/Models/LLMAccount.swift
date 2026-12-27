@@ -9,6 +9,8 @@ public struct LLMAccount: Identifiable, Codable, Sendable {
     public var isActive: Bool
     public var createdAt: Date
     public var updatedAt: Date
+    /// Changes when credentials are re-imported, since that may be a different sign-in.
+    public var importMark: String? = nil
     
     public init(
         id: UUID = UUID(),

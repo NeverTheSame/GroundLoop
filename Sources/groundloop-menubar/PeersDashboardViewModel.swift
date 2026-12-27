@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 import GroundLoop
 
 /// Remote contact pairing and a separate, synthetic token board.
@@ -15,7 +16,7 @@ final class PeersDashboardViewModel: ObservableObject {
     @Published private(set) var now = Date()
     @Published var inviteSheet = false
     @Published var incoming = ""
-    @Published var showSamples = true
+    @Published var showDemo = false
     @Published private(set) var book = FriendBook()
     private static let bookKey = "friends.book.v1"
     private var bookUnreadable = false
@@ -26,13 +27,30 @@ final class PeersDashboardViewModel: ObservableObject {
     @Published var syncError = ""
     private var polling: Task<Void, Never>?
 
-    func create(alias: String) async {
+    let status = FriendStatusController()
+    @Published var sharingWith: FriendBook.Contact?
+    private var statusChanges: AnyCancellable?
+
+    var friendHasQuotaLeft: Bool {
+        QuotaStatus.friendHasQuotaLeft(status.snapshot.peers.values.map(\.incoming),
+                                       enabled: status.enabled, now: Date())
+    }
+
+    /// `upgrading` makes a one-time link that only that friend can accept.
+    func create(alias: String, upgrading: UUID? = nil) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
         do {
             guard !bookUnreadable else { throw CocoaError(.fileReadCorruptFile) }
-            let item = try book.makeInvite(alias: alias, now: Date())
+            let item: RemoteInvite
+            if status.enabled {
+                await status.resume()
+                item = try book.makeSharingInvite(alias: alias, now: Date(), upgrading: upgrading,
+                                                  secrets: status.secrets)
+            } else {
+                item = try book.makeInvite(alias: alias, now: Date())
+            }
             try await relay.create(item)
             try changeBook { current in
                 current.remember(item)
@@ -40,7 +58,7 @@ final class PeersDashboardViewModel: ObservableObject {
             }
             notice = "Link ready. Share it privately with one friend."
             startPolling()
-        } catch { notice = error.localizedDescription }
+        } catch { notice = message(error) }
     }
 
     func join(alias: String) async {
@@ -48,32 +66,45 @@ final class PeersDashboardViewModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
+            // Refused before anything is claimed or stored, so the link still works later.
+            if !status.enabled, (book.joining != nil ? false : try PairingTicket(incoming).kind != .v2) {
+                notice = "This link sets up status sharing, which is turned off on this Mac."
+                return
+            }
+            if status.snapshot.paused || status.secrets.isPaused { await status.resume() }
             let attempt: RemoteJoin
             if let saved = book.joining {
                 attempt = saved
             } else {
                 let ticket = try PairingTicket(incoming)
                 guard !book.invitations.contains(where: { $0.id == ticket.id }) else { throw FriendBook.Failure.own }
-                attempt = try book.makeJoin(ticket, alias: alias)
+                attempt = try book.makeSharingJoin(ticket, alias: alias, secrets: status.secrets)
                 try changeBook { $0.retry(attempt) }
             }
-            let friend = try await relay.join(attempt)
+            let result = try await relay.join(attempt, book: book, secrets: status.secrets)
             try changeBook {
-                try $0.connect(friend)
+                try $0.connect(result.contact)
                 $0.retry(nil)
             }
+            if result.hasChannel { await status.paired(result.contact.id) }
             incoming = ""
-            connected(friend)
+            connected(result.contact)
         } catch {
             if let reason = error as? PairingError, reason != .unavailable && reason != .limited {
                 try? changeBook { $0.retry(nil) }
             }
-            notice = error.localizedDescription
+            notice = message(error)
         }
     }
 
+    private func message(_ error: Error) -> String {
+        error is ChannelStoreError
+            ? "Sync paused: GroundLoop can’t reach its Keychain item. Unlock your Keychain, then try again."
+            : error.localizedDescription
+    }
+
     private func connected(_ friend: FriendBook.Contact) {
-        showSamples = false
+        showDemo = false
         notice = "Connected with \(friend.alias). No reply needed."
     }
 
@@ -84,6 +115,7 @@ final class PeersDashboardViewModel: ObservableObject {
         do {
             do { try await relay.cancel(item) } catch PairingError.gone { }
             try changeBook { $0.forget(item.id) }
+            if item.ticket.kind != .v2 { try? status.secrets.delete(ChannelRef.handshake(item.id)) }
             notice = "Invitation canceled."
         } catch PairingError.taken {
             await checkInvites()
@@ -109,19 +141,25 @@ final class PeersDashboardViewModel: ObservableObject {
         syncError = ""
         for item in book.invitations {
             do {
-                guard let friend = try await relay.check(item),
+                guard let result = try await relay.check(item, book: book, secrets: status.secrets),
                       book.invitations.contains(where: { $0.id == item.id }) else { continue }
                 try changeBook {
-                    try $0.connect(friend)
+                    try $0.connect(result.contact)
                     $0.forget(item.id)
                 }
-                connected(friend)
+                if result.hasChannel { await status.paired(result.contact.id) }
+                connected(result.contact)
             } catch PairingError.gone {
                 try? changeBook { $0.forget(item.id) }
                 notice = "Invitation expired or canceled."
+            } catch let reason as PairingError where reason == .invalid || reason == .already {
+                // This reply can never succeed; drop it so later invitations are still checked.
+                try? changeBook { $0.forget(item.id) }
+                try? status.secrets.delete(ChannelRef.handshake(item.id))
+                notice = reason.localizedDescription
             } catch {
-                syncError = error.localizedDescription
-                break
+                syncError = message(error)
+                if error is ChannelStoreError { await status.noteKeychainState() }
             }
         }
     }
@@ -167,6 +205,7 @@ final class PeersDashboardViewModel: ObservableObject {
             }
         }
         self.events = events
+        statusChanges = status.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         if let saved = UserDefaults.standard.data(forKey: Self.bookKey) {
             do {
                 book = try JSONDecoder().decode(FriendBook.self, from: saved)
@@ -174,7 +213,6 @@ final class PeersDashboardViewModel: ObservableObject {
                 if !book.pending.isEmpty {
                     notice = "Your old invitations are local only. Create a new link for remote pairing."
                 }
-                showSamples = book.contacts.isEmpty
             } catch {
                 bookUnreadable = true
                 notice = "Could not load the local friend list."
@@ -195,12 +233,14 @@ final class PeersDashboardViewModel: ObservableObject {
     }
 
     var rows: [LeaderboardRow] {
-        let friends = book.contacts.map {
-            PeerMember(id: $0.id.uuidString, alias: $0.alias, sharesTotals: false, updatedAt: nil)
-        }
-        let roster = showSamples ? members : members.filter { $0.id == Self.youID } + friends
-        return Leaderboard.rows(members: roster, events: showSamples ? events : [], week: week,
+        Leaderboard.rows(members: members, events: events, week: week,
                          provider: provider, model: model, now: now)
+    }
+
+    /// This Mac's readings, in account order, with the provider fetch time.
+    func localRows(from menu: MenuBarViewModel) -> [LocalQuotaRow] {
+        QuotaStatus.rows(usage: menu.accounts.filter(\.isActive).compactMap { menu.usageByAccountID[$0.id] },
+                         now: now)
     }
 
     /// Your real quota use from the latest refresh. Live week only.
@@ -233,9 +273,10 @@ final class PeersDashboardViewModel: ObservableObject {
 @MainActor
 enum PeersWindow {
     private static var window: NSWindow?
-    private static let model = PeersDashboardViewModel()
+    static let model = PeersDashboardViewModel()
 
     static func resumePending() { model.startPolling() }
+    static var isVisible: Bool { window?.isVisible == true }
 
     static func show(menu: MenuBarViewModel, link: URL? = nil) {
         if window == nil {
@@ -251,7 +292,10 @@ enum PeersWindow {
         }
         model.refreshClock()
         model.startPolling()
-        Task { await model.checkInvites() }
+        Task {
+            await model.checkInvites()
+            await model.status.readNow()
+        }
         if let link {
             model.incoming = link.absoluteString
             model.inviteSheet = true

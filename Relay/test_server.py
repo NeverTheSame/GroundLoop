@@ -293,5 +293,145 @@ class Connections(RelayCase):
         self.assertEqual(self.request("/health"), (200, {}))
 
 
+CHANNEL = "e" * 64
+CAP_A, CAP_B = "1" * 64, "2" * 64
+SNAP = base64.b64encode(b"s" * 80).decode()
+SNAP2 = base64.b64encode(b"t" * 80).decode()
+
+
+class StatusCase(RelayCase):
+    def call(self, action, side="a", cap=None, channel=CHANNEL, **extra):
+        cap = cap or (CAP_A if side == "a" else CAP_B)
+        return self.request("/v3/" + action, {"channel": channel, "side": side, "cap": cap, **extra})
+
+    def open_both(self):
+        self.assertEqual(self.call("open")[0], 200)
+        self.assertEqual(self.call("open", "b")[0], 200)
+
+    def publish(self, revision, sealed=SNAP, side="a"):
+        return self.call("publish", side, revision=str(revision), sealed=sealed)[0]
+
+
+class Status(StatusCase):
+    def test_each_side_publishes_own_slot_and_reads_the_other(self):
+        self.open_both()
+        self.assertEqual(self.call("read", "b"), (200, {"joined": "1"}))
+        self.assertEqual(self.publish(5), 200)
+        self.assertEqual(self.call("read", "b"), (200, {"joined": "1", "revision": "5", "sealed": SNAP}))
+        self.assertEqual(self.call("read", "a"), (200, {"joined": "1"}))
+
+    def test_read_reports_joined_only_after_the_other_side_opens(self):
+        self.assertEqual(self.call("open")[0], 200)
+        self.assertEqual(self.call("read"), (200, {}))
+        self.assertEqual(self.call("open", "b")[0], 200)
+        self.assertEqual(self.call("read"), (200, {"joined": "1"}))
+
+    def test_peek_shows_the_invite_without_claiming_it(self):
+        pid = "00000000-0000-4000-8000-000000000001"
+        self.assertEqual(self.request("/v3/peek", {"id": pid})[0], 404)
+        self.assertEqual(self.request("/v2/create", {"id": pid, "owner": CAP_A, "invite": SNAP})[0], 201)
+        self.assertEqual(self.request("/v3/peek", {"id": pid}), (200, {"invite": SNAP}))
+        self.assertEqual(self.request("/v2/check", {"id": pid, "owner": CAP_A}), (200, {}))
+
+    def test_wrong_capability_and_unknown_channel_look_alike(self):
+        self.open_both()
+        for action, extra in (("read", {}), ("publish", {"revision": "1", "sealed": SNAP}),
+                              ("withdraw", {"revision": "1"}), ("disconnect", {})):
+            self.assertEqual(self.call(action, cap=CAP_B, **extra)[0], 404, action)
+            self.assertEqual(self.call(action, channel="f" * 64, **extra)[0], 404, action)
+
+    def test_open_is_idempotent_and_slot_cannot_be_taken(self):
+        self.open_both()
+        self.assertEqual(self.call("open")[0], 200)
+        self.assertEqual(self.call("open", cap="9" * 64)[0], 409)
+
+    def test_revisions_only_move_forward(self):
+        self.open_both()
+        self.assertEqual(self.publish(5), 200)
+        self.assertEqual(self.publish(5), 200)
+        self.assertEqual(self.publish(5, SNAP2), 409)
+        self.assertEqual(self.publish(4, SNAP2), 409)
+        self.assertEqual(self.publish(6, SNAP2), 200)
+        self.assertEqual(self.call("read", "b")[1], {"joined": "1", "revision": "6", "sealed": SNAP2})
+
+    def test_withdraw_leaves_marker_and_blocks_delayed_writes(self):
+        self.open_both()
+        self.publish(5)
+        self.assertEqual(self.call("withdraw", revision="6")[0], 200)
+        self.assertEqual(self.call("withdraw", revision="6")[0], 200)
+        self.assertEqual(self.call("read", "b")[1], {"joined": "1", "revision": "6", "withdrawn": "1"})
+        self.assertEqual(self.publish(5), 409)
+        self.assertEqual(self.publish(6), 409)
+        self.assertEqual(self.publish(7), 200)
+
+    def test_snapshot_expires_after_one_hour_but_floor_stays(self):
+        self.open_both()
+        self.publish(5)
+        self.clock.now += 3599
+        self.assertIn("sealed", self.call("read", "b")[1])
+        self.clock.now += 1
+        self.assertEqual(self.call("read", "b"), (200, {"joined": "1"}))
+        self.assertEqual(self.publish(4), 409)
+
+    def test_disconnect_revokes_both_directions(self):
+        self.open_both()
+        self.publish(5)
+        self.assertEqual(self.call("disconnect", "b")[0], 200)
+        self.assertEqual(self.call("disconnect", "b")[0], 200)
+        for side in ("a", "b"):
+            self.assertEqual(self.call("read", side)[0], 410)
+            self.assertEqual(self.publish(9, side=side), 410)
+            self.assertEqual(self.call("open", side)[0], 410)
+
+    def test_channels_survive_restart_and_invite_expiry_and_store_digests(self):
+        self.open_both()
+        self.publish(5)
+        self.stop()
+        with open(self.db, "rb") as handle:
+            stored = handle.read()
+        self.start()
+        self.assertNotIn(CAP_A.encode(), stored)
+        self.clock.now += 8 * DAY
+        self.assertEqual(self.publish(6), 200)
+
+    def test_bad_status_fields(self):
+        self.open_both()
+        big = base64.b64encode(b"x" * 3075).decode()
+        for extra in ({"revision": "-1", "sealed": SNAP}, {"revision": "01", "sealed": SNAP},
+                      {"revision": "1" * 19, "sealed": SNAP}, {"revision": "1", "sealed": "no"},
+                      {"revision": "1", "sealed": big}):
+            self.assertEqual(self.call("publish", **extra)[0], 400, extra)
+        self.assertEqual(self.call("read", "c")[0], 400)
+
+    def test_no_logs(self):
+        captured = io.StringIO()
+        with contextlib.redirect_stderr(captured), contextlib.redirect_stdout(captured):
+            self.open_both()
+            self.publish(1)
+            self.call("read", "b")
+        self.assertEqual(captured.getvalue(), "")
+
+
+class StatusCapacity(StatusCase):
+    settings = {"max_channels": 1}
+
+    def test_channel_count_is_bounded_until_idle(self):
+        self.assertEqual(self.call("open")[0], 200)
+        self.assertEqual(self.call("open", channel="f" * 64)[0], 503)
+        self.assertEqual(self.call("open", "b")[0], 200)
+        self.clock.now += 91 * DAY
+        self.assertEqual(self.call("open", channel="f" * 64)[0], 200)
+
+
+class StatusOpenThrottle(StatusCase):
+    settings = {"create_burst": 2, "create_rate": 0.0001}
+
+    def test_new_channels_are_rationed_but_reopening_is_not(self):
+        self.assertEqual(self.call("open")[0], 200)
+        self.assertEqual(self.call("open", channel="d" * 64)[0], 200)
+        self.assertEqual(self.call("open", channel="f" * 64)[0], 429)
+        self.assertEqual(self.call("open", "b")[0], 200)
+
+
 if __name__ == "__main__":
     unittest.main()

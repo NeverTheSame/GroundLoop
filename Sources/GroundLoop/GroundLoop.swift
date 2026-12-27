@@ -88,6 +88,7 @@ public actor GroundLoop {
             }
 
             if var match = existing {
+                let before = Set(match.tokens.map(\.accessToken)), first = match.tokens.first?.accessToken
                 if result.service == .codex {
                     // Codex discovery exposes the current CLI session. Retain
                     // manually added credentials, but discard prior imported
@@ -97,6 +98,7 @@ public actor GroundLoop {
                 for token in result.tokens {
                     match.upsertToken(token)
                 }
+                if Set(match.tokens.map(\.accessToken)) != before || match.tokens.first?.accessToken != first { match.importMark = UUID().uuidString }
                 // Update label if discovery provides one and current is generic
                 if let label = result.label, match.label == "Default" {
                     match.label = label

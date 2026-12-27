@@ -33,6 +33,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         viewModel = MenuBarViewModel()
         statusBarController = StatusBarController(viewModel)
+        PeersWindow.model.status.start(menu: viewModel)
         PeersWindow.resumePending()
         if let initialLink {
             PeersWindow.show(menu: viewModel, link: initialLink)

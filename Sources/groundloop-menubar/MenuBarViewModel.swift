@@ -33,6 +33,7 @@ final class MenuBarViewModel: ObservableObject {
     @AppStorage("refreshIntervalSeconds") var refreshIntervalSeconds: Int = 300 {
         didSet {
             startAutoRefresh()
+            PeersWindow.model.status.intervalChanged()
         }
     }
 
@@ -60,13 +61,14 @@ final class MenuBarViewModel: ObservableObject {
 
     // MARK: - Refresh
 
-    func refreshUsage() async {
+    /// `only` limits a refresh to accounts shared with a five-minute interval.
+    func refreshUsage(only: Set<UUID>? = nil) async {
         isRefreshing = true
         defer { isRefreshing = false }
 
         let now = Date()
         await withTaskGroup(of: (UUID, Result<UsageData, Error>).self) { group in
-            for account in accounts where account.isActive {
+            for account in accounts where account.isActive && only?.contains(account.id) != false {
                 // Still cooling down from a prior 429 — skip so we don't
                 // re-trigger the rate limit; keep showing the existing message.
                 if let until = rateLimitedUntil[account.id], until > now { continue }
@@ -116,7 +118,7 @@ final class MenuBarViewModel: ObservableObject {
                 }
             }
         }
-        lastRefreshed = Date()
+        if only == nil { lastRefreshed = Date() }
 
         // Persist a snapshot per metric (rate-limited inside the store) so
         // the 6-month history chart has data to draw.
@@ -131,6 +133,9 @@ final class MenuBarViewModel: ObservableObject {
         // whose quota window just rolled over.
         LowQuotaNotifier.shared.evaluate(usages: successful)
         QuotaResetNotifier.shared.evaluate(usages: successful)
+
+        // An empty list at launch means accounts failed to load, not that they were removed.
+        if !accounts.isEmpty { await PeersWindow.model.status.refreshed() }
     }
 
     func launchAntigravity() {
@@ -232,6 +237,7 @@ final class MenuBarViewModel: ObservableObject {
         accounts = await usage.getAccounts()
         usageByAccountID.removeValue(forKey: account.id)
         errorByAccountID.removeValue(forKey: account.id)
+        await PeersWindow.model.status.refreshed()
     }
 
     func updateAccountLabel(_ account: LLMAccount, newLabel: String) async {

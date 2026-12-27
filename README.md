@@ -95,9 +95,13 @@ Look for **Connected** under **Connections**. The sender checks every six second
 
 **Privacy.** Anyone with the link can claim it once within 24 hours. Cancel unused links. GroundLoop sends encrypted nicknames and random contact IDs to the [pairing relay](Relay/README.md) on Fly.io. The decryption key stays in the link. The relay sees network metadata and stores encrypted contact cards until expiry, up to seven days after a successful join. Nicknames are unverified. A connection grants no quota, account or prompt access.
 
-The **Sample board** uses fictional data. Friends appear under **My friends**. The sharing switches are previews only. Quota readings and token totals do not sync.
+The **Sample board** uses fictional data. Friends appear under **My friends**. Demo sharing switches are previews only. Token totals do not sync, and quota status syncs only with the experimental setting below.
 
 [View the dashboard in dark mode](docs/images/friends-dark.png) · [Light mode](docs/images/friends-light.png)
+
+### Friend status sharing (experimental, off by default)
+
+Not available yet: it has no switch in the app until the checks below are done. Once on, pair with a new invite, or use **Upgrade sharing** once on an existing friend. Then **Choose what to share** for each friend: a level only (OK, Near limit, At limit) or a rounded percentage and reset. Dollar amounts, account names, IDs, tokens and history are never sent. Readings are encrypted between the two Macs; the relay keeps only the latest sealed snapshot for up to one hour. **Stop sharing** removes it. It does not transfer quota. It has not had a security review or a two-Mac release check, and the relay must be deployed with the `/v3` routes first.
 
 ## For developers
 
