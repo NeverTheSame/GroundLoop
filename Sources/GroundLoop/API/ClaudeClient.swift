@@ -51,7 +51,7 @@ public struct ClaudeClient: UsageClient {
         return parseUsage(json: json, account: account)
     }
     
-    private func parseUsage(json: [String: Any], account: LLMAccount) -> UsageData {
+    func parseUsage(json: [String: Any], account: LLMAccount) -> UsageData {
         var metrics: [UsageMetric] = []
         
         // Session (5 hour)
@@ -98,6 +98,21 @@ public struct ClaudeClient: UsageClient {
                     period: UsagePeriod(label: "7 days", resetsAt: resetsAt, durationMs: 7 * 24 * 60 * 60 * 1000)
                 ))
             }
+        }
+
+        // Dollar spend against a monthly limit. Enterprise seats have only this:
+        // their session and weekly fields are null. Amounts are in minor units.
+        if let extra = json["extra_usage"] as? [String: Any],
+           extra["is_enabled"] as? Bool == true,
+           let limit = extra["monthly_limit"] as? Double, limit > 0,
+           let used = extra["used_credits"] as? Double {
+            let scale = pow(10, extra["decimal_places"] as? Double ?? 2)
+            metrics.append(UsageMetric(
+                label: "Monthly spend",
+                usedPercent: used / limit * 100,
+                format: .dollars(used: used / scale, limit: limit / scale),
+                period: nil
+            ))
         }
 
         return UsageData(account: account, plan: nil, metrics: metrics, settingURL: settingURL)
