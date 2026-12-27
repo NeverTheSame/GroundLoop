@@ -15,13 +15,12 @@ public struct CursorClient: UsageClient {
         guard let token = account.primaryToken else {
             throw UsageClientError.noToken
         }
+        // Earlier versions imported the encrypted login as if it were a token.
+        guard !CursorSafeStorage.isEncrypted(token.accessToken) else {
+            throw CursorLoginError.encrypted
+        }
 
         let usageData = try await connectPost(url: usageURL, token: token.accessToken)
-
-        guard let enabled = usageData["enabled"] as? Bool, enabled,
-              let planUsage = usageData["planUsage"] as? [String: Any] else {
-            throw UsageClientError.invalidResponse
-        }
 
         let planInfo: PlanInfo?
         if let planData = try? await connectPost(url: planURL, token: token.accessToken),
@@ -35,9 +34,8 @@ public struct CursorClient: UsageClient {
 
         let hardLimit = try? await connectPost(url: hardLimitURL, token: token.accessToken)
 
-        return parseUsage(
+        return try parseUsage(
             usageData: usageData,
-            planUsage: planUsage,
             plan: planInfo,
             hardLimit: hardLimit,
             account: account
@@ -59,7 +57,7 @@ public struct CursorClient: UsageClient {
         }
 
         if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
-            throw UsageClientError.tokenExpired
+            throw CursorLoginError.rejected
         }
 
         guard (200..<300).contains(httpResponse.statusCode) else {
@@ -73,13 +71,17 @@ public struct CursorClient: UsageClient {
         return json
     }
 
-    private func parseUsage(
+    func parseUsage(
         usageData: [String: Any],
-        planUsage: [String: Any],
         plan: PlanInfo?,
         hardLimit: [String: Any]?,
         account: LLMAccount
-    ) -> UsageData {
+    ) throws -> UsageData {
+        // Free accounts omit `enabled`, so only an explicit false is a failure.
+        guard usageData["enabled"] as? Bool != false,
+              let planUsage = usageData["planUsage"] as? [String: Any] else {
+            throw UsageClientError.invalidResponse
+        }
         var metrics: [UsageMetric] = []
 
         let billingEnd = usageData["billingCycleEnd"] as? String

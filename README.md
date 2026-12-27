@@ -74,7 +74,7 @@ GroundLoop checks usage independently of your coding requests. The menu bar app 
 | Claude | Keychain and Claude credentials file | Yes |
 | OpenAI Codex | `auth.json` in `CODEX_HOME`, `~/.config/codex` or `~/.codex` | Yes |
 | GitHub Copilot | GitHub CLI Keychain entry | Yes |
-| Cursor | Local editor database | Yes |
+| Cursor | Local editor database; newer versions also need Keychain access to "Cursor Safe Storage" | Yes |
 | Antigravity | Running language server | Yes |
 | GLM | Claude settings for GLM | Yes |
 | OpenRouter | Add an API key manually | Yes |

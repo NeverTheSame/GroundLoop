@@ -7,26 +7,48 @@ import Foundation
 public struct CursorDiscovery: TokenDiscoverer {
     public let service = LLMService.cursor
 
-    private let dbPath = "~/Library/Application Support/Cursor/User/globalStorage/state.vscdb"
+    private static let dbPath = "~/Library/Application Support/Cursor/User/globalStorage/state.vscdb"
 
-    public init() {}
+    private let readValue: @Sendable (String) -> String?
+    private let readPassword: @Sendable () -> String?
+
+    public init() {
+        self.init(readValue: { key in
+            let path = (Self.dbPath as NSString).expandingTildeInPath
+            guard FileManager.default.fileExists(atPath: path) else { return nil }
+            return Self.queryDB(path: path, key: key)
+        }, readPassword: {
+            // Can show a macOS prompt. Discovery only runs when the user asks.
+            KeychainStorage.readGenericPassword(service: CursorSafeStorage.keychainService, account: nil)
+        })
+    }
+
+    init(readValue: @escaping @Sendable (String) -> String?, readPassword: @escaping @Sendable () -> String?) {
+        self.readValue = readValue
+        self.readPassword = readPassword
+    }
 
     public func discover() async throws -> DiscoveryResult? {
-        let path = (dbPath as NSString).expandingTildeInPath
-        guard FileManager.default.fileExists(atPath: path) else { return nil }
-
-        guard let accessToken = queryDB(path: path, key: "cursorAuth/accessToken"),
+        guard var accessToken = readValue("cursorAuth/accessToken"),
               !accessToken.isEmpty else {
             return nil
         }
 
-        let refreshToken = queryDB(path: path, key: "cursorAuth/refreshToken")
-        let email = queryDB(path: path, key: "cursorAuth/cachedEmail")
+        // Newer Cursor versions encrypt the saved login. Never import the
+        // ciphertext: Cursor's API would reject it as an expired token.
+        if CursorSafeStorage.isEncrypted(accessToken) {
+            guard let password = readPassword(),
+                  let decrypted = CursorSafeStorage.decrypt(accessToken, password: password) else {
+                return nil
+            }
+            accessToken = decrypted
+        }
+
+        let email = readValue("cursorAuth/cachedEmail")
         let expiresAt = decodeJWTExpiration(accessToken)
 
         let token = TokenInfo(
             accessToken: accessToken,
-            refreshToken: refreshToken,
             expiresAt: expiresAt,
             source: .discovered
         )
@@ -35,7 +57,7 @@ public struct CursorDiscovery: TokenDiscoverer {
     }
 
     /// Shell out to `sqlite3` which handles WAL-mode databases correctly even while Cursor is running.
-    private func queryDB(path: String, key: String) -> String? {
+    private static func queryDB(path: String, key: String) -> String? {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
         task.arguments = [path, "SELECT value FROM ItemTable WHERE key = '\(sanitize(key))' LIMIT 1;"]
@@ -59,7 +81,7 @@ public struct CursorDiscovery: TokenDiscoverer {
         }
     }
 
-    private func sanitize(_ key: String) -> String {
+    private static func sanitize(_ key: String) -> String {
         key.replacingOccurrences(of: "'", with: "''")
     }
 
