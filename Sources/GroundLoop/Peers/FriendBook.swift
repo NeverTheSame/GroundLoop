@@ -1,6 +1,6 @@
 import Foundation
 
-/// Local address book. Links are unverified contact cards, never authorization.
+/// Local address book. Legacy links are unverified contact cards, never authorization.
 public struct FriendBook: Codable, Sendable {
     public struct Link: Codable, Identifiable, Sendable, Equatable {
         public let id: UUID
@@ -24,6 +24,7 @@ public struct FriendBook: Codable, Sendable {
         public let id: UUID
         public let alias: String
         public let reply: Link?
+        public internal(set) var paired: Bool? = nil
     }
 
     public enum Failure: LocalizedError {
@@ -40,13 +41,20 @@ public struct FriendBook: Codable, Sendable {
         }
     }
 
-    private let identity: UUID
+    let identity: UUID
     private var accepted: [UUID: Date] = [:]
     public private(set) var pending: [Link] = []
-    public private(set) var contacts: [Contact] = []
+    public internal(set) var contacts: [Contact] = []
+    // Optional for decoding address books written before remote pairing.
+    private var remote: [RemoteInvite]?
+    public var invitations: [RemoteInvite] { remote ?? [] }
+    public private(set) var joining: RemoteJoin?
+    public mutating func remember(_ item: RemoteInvite) { remote = invitations + [item] }
+    public mutating func forget(_ id: UUID) { remote?.removeAll { $0.id == id } }
+    public mutating func retry(_ item: RemoteJoin?) { joining = item }
     public init() { identity = UUID() }
 
-    private static func name(_ raw: String) throws -> String {
+    static func name(_ raw: String) throws -> String {
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard value.count <= 32, value.utf8.count <= 128,
               value.rangeOfCharacter(from: .alphanumerics) != nil,

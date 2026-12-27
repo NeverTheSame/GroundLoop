@@ -72,6 +72,6 @@ For an **update**, confirm the existing bundle is GroundLoop, is not a symlink, 
 Report the installed path, source commit, signing mode and verification result. Distinguish a verified bundle from a tested first launch. Ask the user to open GroundLoop in Finder, then click the menu bar icon. There may be no Dock icon.
 
 - Choose **Discover Now** or **+** to add an account. Let the user review macOS Keychain prompts. Never collect credentials, run discovery as an installation test or copy account data from another Mac.
-- For invitations, both Macs need the current build. Open **Friends → Invite friends** and follow the [link exchange steps](README.md#invite-a-friend). A friend link grants no quota access.
+- For invitations, both Macs need the current build. Open **Friends → Invite friends** and follow the [single-link pairing steps](README.md#invite-a-friend). A friend link grants no quota access.
 - If macOS blocks launch, report the exact warning. Do not disable Gatekeeper or strip quarantine attributes.
 - For a CLI-only request, use `swift build --product groundloop` and verify with `.build/debug/groundloop --help`. No menu bar installation is needed.

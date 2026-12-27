@@ -2,8 +2,7 @@ import SwiftUI
 import AppKit
 import GroundLoop
 
-/// Local-only prototype of the friends board. Friends and token counts are
-/// sample data; the only real value is your own quota status.
+/// Remote contact pairing and a separate, synthetic token board.
 @MainActor
 final class PeersDashboardViewModel: ObservableObject {
     static let youID = "you"
@@ -20,6 +19,112 @@ final class PeersDashboardViewModel: ObservableObject {
     @Published private(set) var book = FriendBook()
     private static let bookKey = "friends.book.v1"
     private var bookUnreadable = false
+    private let relay = PairingRelay()
+    private var checking = false
+    @Published var busy = false
+    @Published var notice = ""
+    @Published var syncError = ""
+    private var polling: Task<Void, Never>?
+
+    func create(alias: String) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            guard !bookUnreadable else { throw CocoaError(.fileReadCorruptFile) }
+            let item = try book.makeInvite(alias: alias, now: Date())
+            try await relay.create(item)
+            try changeBook { current in
+                current.remember(item)
+                for legacy in current.pending { current.cancel(legacy.id) }
+            }
+            notice = "Link ready. Share it privately with one friend."
+            startPolling()
+        } catch { notice = error.localizedDescription }
+    }
+
+    func join(alias: String) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let attempt: RemoteJoin
+            if let saved = book.joining {
+                attempt = saved
+            } else {
+                let ticket = try PairingTicket(incoming)
+                guard !book.invitations.contains(where: { $0.id == ticket.id }) else { throw FriendBook.Failure.own }
+                attempt = try book.makeJoin(ticket, alias: alias)
+                try changeBook { $0.retry(attempt) }
+            }
+            let friend = try await relay.join(attempt)
+            try changeBook {
+                try $0.connect(friend)
+                $0.retry(nil)
+            }
+            incoming = ""
+            connected(friend)
+        } catch {
+            if let reason = error as? PairingError, reason != .unavailable && reason != .limited {
+                try? changeBook { $0.retry(nil) }
+            }
+            notice = error.localizedDescription
+        }
+    }
+
+    private func connected(_ friend: FriendBook.Contact) {
+        showSamples = false
+        notice = "Connected with \(friend.alias). No reply needed."
+    }
+
+    func cancel(_ item: RemoteInvite) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            do { try await relay.cancel(item) } catch PairingError.gone { }
+            try changeBook { $0.forget(item.id) }
+            notice = "Invitation canceled."
+        } catch PairingError.taken {
+            await checkInvites()
+        } catch { notice = error.localizedDescription }
+    }
+
+    func startPolling() {
+        guard polling == nil, !book.invitations.isEmpty else { return }
+        polling = Task { [weak self] in
+            while let self, !self.book.invitations.isEmpty {
+                await self.checkInvites()
+                if self.book.invitations.isEmpty { break }
+                try? await Task.sleep(for: .seconds(self.inviteSheet ? 6 : 45))
+            }
+            self?.polling = nil
+        }
+    }
+
+    func checkInvites() async {
+        guard !checking else { return }
+        checking = true
+        defer { checking = false }
+        syncError = ""
+        for item in book.invitations {
+            do {
+                guard let friend = try await relay.check(item),
+                      book.invitations.contains(where: { $0.id == item.id }) else { continue }
+                try changeBook {
+                    try $0.connect(friend)
+                    $0.forget(item.id)
+                }
+                connected(friend)
+            } catch PairingError.gone {
+                try? changeBook { $0.forget(item.id) }
+                notice = "Invitation expired or canceled."
+            } catch {
+                syncError = error.localizedDescription
+                break
+            }
+        }
+    }
 
     func changeBook<T>(_ change: (inout FriendBook) throws -> T) throws -> T {
         guard !bookUnreadable else { throw CocoaError(.fileReadCorruptFile) }
@@ -66,8 +171,14 @@ final class PeersDashboardViewModel: ObservableObject {
             do {
                 book = try JSONDecoder().decode(FriendBook.self, from: saved)
                 book.prune(now: now)
+                if !book.pending.isEmpty {
+                    notice = "Your old invitations are local only. Create a new link for remote pairing."
+                }
                 showSamples = book.contacts.isEmpty
-            } catch { bookUnreadable = true }
+            } catch {
+                bookUnreadable = true
+                notice = "Could not load the local friend list."
+            }
         }
     }
 
@@ -124,6 +235,8 @@ enum PeersWindow {
     private static var window: NSWindow?
     private static let model = PeersDashboardViewModel()
 
+    static func resumePending() { model.startPolling() }
+
     static func show(menu: MenuBarViewModel, link: URL? = nil) {
         if window == nil {
             let host = NSHostingController(rootView: PeersDashboardView(peers: model).environmentObject(menu))
@@ -137,6 +250,8 @@ enum PeersWindow {
             window = new
         }
         model.refreshClock()
+        model.startPolling()
+        Task { await model.checkInvites() }
         if let link {
             model.incoming = link.absoluteString
             model.inviteSheet = true

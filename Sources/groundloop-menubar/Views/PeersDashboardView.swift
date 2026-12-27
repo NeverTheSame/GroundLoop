@@ -43,6 +43,11 @@ struct PeersDashboardView: View {
                     Spacer()
                     Text(peers.week.label).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
+                if !peers.notice.isEmpty || !peers.syncError.isEmpty || !peers.book.invitations.isEmpty {
+                    Text(!peers.syncError.isEmpty ? peers.syncError : peers.notice.isEmpty
+                         ? "Waiting for a friend to join…" : peers.notice)
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 board
                 sharing
                 Label(peers.showSamples ? "Sample friends and token counts. Your quota stays on this Mac."

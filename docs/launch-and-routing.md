@@ -17,7 +17,7 @@ Lead with a real workflow. Show a 75% session bar with two hours to reset, an ea
 
 [CodexBar](https://github.com/steipete/CodexBar/blob/main/docs/ui.md) already offers pace forecasts. [Tokscale](https://github.com/junhoyeo/tokscale) already offers token rankings. Neither feature alone establishes demand for switching. Test the combined workflow with people already managing multiple accounts. Ask which existing tool they would stop opening and observe what they actually use a week later.
 
-Friends is a **local demo**. It includes three fictional peers, shows your live quota when available and previews disclosure settings. Friends can exchange [invitation and reply links](../README.md#invite-a-friend) to save local contacts. There are no usage uploads or real peer comparisons yet. Keep it out of the main launch promise. [Dark preview](images/friends-dark.png) · [Light preview](images/friends-light.png)
+The Friends token board is a **local demo**. It includes three fictional peers, shows your live quota when available and previews disclosure settings. Friends can [pair remotely with one link](../README.md#invite-a-friend). There are no usage uploads or real peer comparisons yet. Keep it out of the main launch promise. [Dark preview](images/friends-dark.png) · [Light preview](images/friends-light.png)
 
 ## Distribution and pricing
 

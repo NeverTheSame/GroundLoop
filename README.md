@@ -84,15 +84,18 @@ Metrics vary by provider and plan. If discovery finds nothing, sign in to the or
 
 ## Invite a friend
 
-Both Macs need a build with invitation support. Open the two-person icon in the footer and choose **Invite friends**.
+Both Macs need **GroundLoop 1.1.0 or newer** and internet access. Open the two-person icon in the footer and choose **Invite friends**. You can change the suggested nickname.
 
-1. Enter a nickname and choose **Create invite**, then **Share invite** or **Copy link**. Send the link privately to one person.
-2. Your friend opens the link or pastes it into **Invite friends**, checks the nickname, enters their own and chooses **Accept & create reply**.
-3. They share the reply back. Open it on the original Mac and choose **Add friend**. Both of you can now see the contact under **My friends**.
+1. **You** click **Create invite**, then **Share** or **Copy link**. Send it privately to one person.
+2. **Your friend** opens the link or pastes it into **Invite friends** and clicks **Join**. That's it. No return link.
 
-Links expire after 24 hours. The original Mac accepts one reply per invite. Canceling an invite rejects future replies there. Removing a friend affects your Mac only. Links contain readable nicknames, random IDs and an expiry. Anyone with the link can reply, so verify the sender in your private conversation. These links grant no quota or account access.
+Look for **Connected** under **Connections**. The sender checks every six seconds while the invite sheet is open and about every 45 seconds in the background. Use **Check now** for an immediate refresh. If the sender is offline, reopen GroundLoop within seven days after your friend joins. If a connection drops on the receiving Mac, **Retry join** resumes the same attempt.
 
-The **Sample board** uses fictional data. Real friends stay private until syncing exists. The switches preview potential sharing without transmitting data.
+**Upgrading from 1.0?** Create a fresh invite. Old two-step links cannot update the other Mac. Existing local contacts are preserved. Removing a contact affects this Mac only.
+
+**Privacy.** Anyone with the link can claim it once within 24 hours. Cancel unused links. GroundLoop sends encrypted nicknames and random contact IDs to the [pairing relay](Relay/README.md) on Fly.io. The decryption key stays in the link. The relay sees network metadata and stores encrypted contact cards until expiry, up to seven days after a successful join. Nicknames are unverified. A connection grants no quota, account or prompt access.
+
+The **Sample board** uses fictional data. Friends appear under **My friends**. The sharing switches are previews only. Quota readings and token totals do not sync.
 
 [View the dashboard in dark mode](docs/images/friends-dark.png) · [Light mode](docs/images/friends-light.png)
 
