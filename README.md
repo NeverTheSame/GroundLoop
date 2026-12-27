@@ -20,6 +20,16 @@ Detach the panel to keep it visible while you code. Use the history chart to see
 
 ## Get started on a Mac
 
+### Install with a coding agent
+
+Give a coding agent running on your Mac this prompt:
+
+> Install GroundLoop from https://github.com/NeverTheSame/GroundLoop on this Mac. Read the repository’s AGENTS.md first, follow its installation steps, and verify the installed app. Leave account setup to me.
+
+The [agent installation guide](AGENTS.md) defaults to `~/Applications` for a new install. It also covers updates and CLI-only builds.
+
+### Install from Terminal
+
 You'll need **macOS 14 or later**, **Swift 6 or later** and an existing login in a supported tool. Check your toolchain with `swift --version`.
 
 ```bash
